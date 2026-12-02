@@ -2,10 +2,11 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router";
 import { Stack } from "expo-router/stack";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
+import { LaunchSplash } from "@/components/launch-splash";
 import { SetupRequired } from "@/components/setup-required";
 import { usePalette } from "@/design";
 import { useOpenFromNotification } from "@/features/notifications/use-open-from-notification";
@@ -62,71 +63,83 @@ function RootNavigator() {
   // never flashes a screen the user is about to be moved off.
   const ready = !isLoading && onboardingHydrated && appearanceHydrated && (!session || permission !== null);
 
-  useOpenFromNotification(signedIn && !needsPrimer);
+  // The animated launch plays once, over the first screen, then goes for good.
+  const [launched, setLaunched] = useState(false);
 
-  useEffect(() => {
-    if (ready) SplashScreen.hideAsync();
-  }, [ready]);
+  useOpenFromNotification(signedIn && !needsPrimer);
 
   // Anyone who has signed in here has seen the app; don't greet them again after sign-out.
   useEffect(() => {
     if (session && onboardingHydrated && !hasSeenWelcome) completeWelcome();
   }, [session, onboardingHydrated, hasSeenWelcome, completeWelcome]);
 
-  if (!isSupabaseConfigured) return <SetupRequired />;
+  // Until then the native splash stays up; LaunchSplash takes over from it.
   if (!ready) return null;
+  const splash = launched ? null : <LaunchSplash onDone={() => setLaunched(true)} />;
+
+  if (!isSupabaseConfigured) {
+    return (
+      <>
+        <SetupRequired />
+        {splash}
+      </>
+    );
+  }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={signedIn && !needsPrimer}>
-        <Stack.Screen name="(tabs)" />
-        {/* Full-screen and drawn by the app (its own bar and Close), sliding
-            up the same way on iOS and Android rather than as a native sheet. */}
-        <Stack.Screen
-          name="receipt/[id]"
-          options={{
-            presentation: "fullScreenModal",
-            animation: "slide_from_bottom",
-            headerShown: false,
-          }}
-        />
-        <Stack.Screen
-          name="edit-purchase/[id]"
-          options={{
-            presentation: "fullScreenModal",
-            animation: "slide_from_bottom",
-            headerShown: false,
-          }}
-        />
-        <Stack.Screen
-          name="claim-form"
-          options={{
-            presentation: "fullScreenModal",
-            animation: "slide_from_bottom",
-            headerShown: false,
-          }}
-        />
-      </Stack.Protected>
+    <>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Protected guard={signedIn && !needsPrimer}>
+          <Stack.Screen name="(tabs)" />
+          {/* Full-screen and drawn by the app (its own bar and Close), sliding
+              up the same way on iOS and Android rather than as a native sheet. */}
+          <Stack.Screen
+            name="receipt/[id]"
+            options={{
+              presentation: "fullScreenModal",
+              animation: "slide_from_bottom",
+              headerShown: false,
+            }}
+          />
+          <Stack.Screen
+            name="edit-purchase/[id]"
+            options={{
+              presentation: "fullScreenModal",
+              animation: "slide_from_bottom",
+              headerShown: false,
+            }}
+          />
+          <Stack.Screen
+            name="claim-form"
+            options={{
+              presentation: "fullScreenModal",
+              animation: "slide_from_bottom",
+              headerShown: false,
+            }}
+          />
+        </Stack.Protected>
 
-      <Stack.Protected guard={needsPrimer}>
-        <Stack.Screen name="notification-primer" />
-      </Stack.Protected>
+        <Stack.Protected guard={needsPrimer}>
+          <Stack.Screen name="notification-primer" />
+        </Stack.Protected>
 
-      <Stack.Protected guard={Boolean(session) && isRecoveringPassword}>
-        <Stack.Screen name="reset-password" />
-      </Stack.Protected>
+        <Stack.Protected guard={Boolean(session) && isRecoveringPassword}>
+          <Stack.Screen name="reset-password" />
+        </Stack.Protected>
 
-      <Stack.Protected guard={!session && !hasSeenWelcome}>
-        <Stack.Screen name="welcome" />
-      </Stack.Protected>
+        <Stack.Protected guard={!session && !hasSeenWelcome}>
+          <Stack.Screen name="welcome" />
+        </Stack.Protected>
 
-      {/* Signed-out screens draw their own title and back button (AuthScreen),
-          so they look the same on iOS and Android. */}
-      <Stack.Protected guard={!session && hasSeenWelcome}>
-        <Stack.Screen name="sign-in" />
-        <Stack.Screen name="sign-up" />
-        <Stack.Screen name="forgot-password" />
-      </Stack.Protected>
-    </Stack>
+        {/* Signed-out screens draw their own title and back button (AuthScreen),
+            so they look the same on iOS and Android. */}
+        <Stack.Protected guard={!session && hasSeenWelcome}>
+          <Stack.Screen name="sign-in" />
+          <Stack.Screen name="sign-up" />
+          <Stack.Screen name="forgot-password" />
+        </Stack.Protected>
+      </Stack>
+      {splash}
+    </>
   );
 }

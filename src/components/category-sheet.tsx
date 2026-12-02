@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { useCategoriesStore, useCategoryOptions } from '@/store/categories';
+import { findCategory, useAddCategory, useCategoryOptions } from '@/features/categories/queries';
 
 export function CategorySheet({
   visible,
@@ -23,7 +23,7 @@ export function CategorySheet({
   const colors = useTheme();
   const insets = useSafeAreaInsets();
   const options = useCategoryOptions();
-  const addCategory = useCategoriesStore((state) => state.addCategory);
+  const addCategory = useAddCategory();
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState('');
 
@@ -35,10 +35,12 @@ export function CategorySheet({
   function submitCustom() {
     const trimmed = draft.trim();
     if (!trimmed) return;
-    addCategory(trimmed);
+    // Typing an existing name picks that category rather than adding a twin.
+    const existing = findCategory(options, trimmed);
+    if (!existing) addCategory.mutate(trimmed);
     setDraft('');
     setAdding(false);
-    choose(trimmed);
+    choose(existing?.label ?? trimmed);
   }
 
   return (

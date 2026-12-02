@@ -1,10 +1,13 @@
 import type { Session } from '@supabase/supabase-js';
+import { useQueryClient } from '@tanstack/react-query';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { createContext, use, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Alert } from 'react-native';
 
 import { isSupabaseConfigured } from '@/lib/env';
 import { supabase } from '@/lib/supabase';
+import { queryPersister } from '@/providers/query-provider';
 
 // Closes the auth popup left over from a redirect on web.
 WebBrowser.maybeCompleteAuthSession();
@@ -17,6 +20,17 @@ type AuthContextValue = {
   signUp: (email: string, password: string, name: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** Emails a reset link that opens back into the app. */
+  sendPasswordReset: (email: string) => Promise<void>;
+  /**
+   * True while signed in through a password-reset link. The app holds the
+   * user on the reset screen until `updatePassword` succeeds, so a recovery
+   * session is never a way into the app without choosing a new password.
+   */
+  isRecoveringPassword: boolean;
+  updatePassword: (password: string) => Promise<void>;
+  /** Permanently deletes the account, its purchases and receipt files, then signs out. */
+  deleteAccount: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -85,23 +99,37 @@ async function completeSessionFromUrl(url: string): Promise<boolean> {
 }
 
 /** Picks up sessions from links opened while the app is backgrounded or cold. */
-function useSessionFromDeepLink() {
+function useSessionFromDeepLink(setRecovering: (recovering: boolean) => void) {
   const url = Linking.useURL();
 
   useEffect(() => {
     if (!url) return;
-    void completeSessionFromUrl(url).catch(() => {
+    // Flagged before the session lands, so the app never flashes past the
+    // reset screen on the way in.
+    const isRecovery = parseAuthParams(url).get('type') === 'recovery';
+    if (isRecovery) setRecovering(true);
+
+    void completeSessionFromUrl(url).catch((cause) => {
       // A link without an auth payload is normal; sign-in surfaces real errors.
+      // A reset link is the exception: nothing else would tell the user it failed.
+      if (!isRecovery) return;
+      setRecovering(false);
+      Alert.alert(
+        'Reset link did not work',
+        cause instanceof Error ? `${cause.message} Request a new link and try again.` : 'Request a new link and try again.'
+      );
     });
-  }, [url]);
+  }, [url, setRecovering]);
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   // Nothing to restore when Supabase is unconfigured, so start settled.
   const [isLoading, setIsLoading] = useState(isSupabaseConfigured);
+  const [isRecoveringPassword, setIsRecoveringPassword] = useState(false);
+  const queryClient = useQueryClient();
 
-  useSessionFromDeepLink();
+  useSessionFromDeepLink(setIsRecoveringPassword);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -111,13 +139,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setIsLoading(false);
     });
 
-    const { data: subscription } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data: subscription } = supabase.auth.onAuthStateChange((event, next) => {
       setSession(next);
       setIsLoading(false);
+      if (event === 'PASSWORD_RECOVERY') setIsRecoveringPassword(true);
+      if (event === 'SIGNED_OUT') {
+        setIsRecoveringPassword(false);
+        // The cache is persisted to disk, so without this the next account on
+        // this device would open to the previous one's purchases.
+        queryClient.clear();
+        void queryPersister.removeClient();
+      }
     });
 
     return () => subscription.subscription.unsubscribe();
-  }, []);
+  }, [queryClient]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -166,8 +202,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { error } = await supabase.auth.signOut();
         if (error) throw error;
       },
+      sendPasswordReset: async (email) => {
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: authRedirectUrl,
+        });
+        if (error) throw error;
+      },
+      isRecoveringPassword,
+      updatePassword: async (password) => {
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) throw error;
+        setIsRecoveringPassword(false);
+      },
+      deleteAccount: async () => {
+        const { error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
+        if (error) {
+          // A non-2xx response carries the server's own message in its body.
+          const body = await error.context?.json?.().catch(() => null);
+          throw new Error(body?.error ?? error.message);
+        }
+        // The user is already gone server-side; only the local session is left.
+        await supabase.auth.signOut({ scope: 'local' });
+      },
     }),
-    [session, isLoading]
+    [session, isLoading, isRecoveringPassword]
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

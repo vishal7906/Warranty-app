@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import type { PurchaseRow } from '@/lib/database.types';
 import type { PurchaseFormOutput } from '@/features/purchases/schema';
-import { computeWarrantyEnd } from '@/features/purchases/warranty';
+import { computeReturnBy, computeWarrantyEnd } from '@/features/purchases/warranty';
 import { removeReceiptFiles } from '@/features/receipts/api';
 
 function toRow(values: PurchaseFormOutput) {
@@ -9,6 +9,7 @@ function toRow(values: PurchaseFormOutput) {
     ...values,
     warranty_start: values.warranty_months ? values.purchase_date : null,
     warranty_end: computeWarrantyEnd(values.purchase_date, values.warranty_months),
+    return_by: computeReturnBy(values.purchase_date, values.return_days),
   };
 }
 

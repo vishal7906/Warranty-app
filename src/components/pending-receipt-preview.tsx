@@ -1,9 +1,8 @@
 import { Image } from 'expo-image';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Radius, Spacing } from '@/constants/theme';
+import { Icon, Txt, radius, usePalette } from '@/design';
 import { isPdf, type PickedReceipt } from '@/features/receipts/pick';
-import { useTheme } from '@/hooks/use-theme';
 
 function formatBytes(bytes: number | null): string | null {
   if (bytes === null) return null;
@@ -14,66 +13,73 @@ function formatBytes(bytes: number | null): string | null {
 
 /**
  * The receipt chosen on a previous step, shown at the top of the purchase
- * form. It is still a local file here — nothing is uploaded until the purchase
+ * form. It is still a local file here: nothing is uploaded until the purchase
  * row exists to attach it to.
  */
-export function PendingReceiptPreview({
-  receipt,
-  onRemove,
-}: {
-  receipt: PickedReceipt;
-  onRemove: () => void;
-}) {
-  const colors = useTheme();
+export function PendingReceiptPreview({ receipt, onRemove }: { receipt: PickedReceipt; onRemove: () => void }) {
+  const p = usePalette();
   const pdf = isPdf(receipt.mimeType);
   const size = formatBytes(receipt.size);
 
   return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: Spacing.three,
-        padding: Spacing.two,
-        paddingRight: Spacing.three,
-        backgroundColor: colors.backgroundElement,
-        borderRadius: Radius.card,
-        borderCurve: 'continuous',
-      }}>
-      <View
-        style={{
-          width: 56,
-          height: 56,
-          alignItems: 'center',
-          justifyContent: 'center',
-          overflow: 'hidden',
-          backgroundColor: colors.backgroundSelected,
-          borderRadius: Radius.control,
-          borderCurve: 'continuous',
-        }}>
+    <View style={[styles.card, { backgroundColor: p.well }]}>
+      <View style={[styles.thumb, { backgroundColor: p.tile }]}>
         {pdf ? (
-          <Text style={{ fontSize: 24 }}>📄</Text>
+          <Icon name="document" size={24} color={p.ink2} strokeWidth={1.6} />
         ) : (
-          <Image
-            source={{ uri: receipt.uri }}
-            style={{ width: '100%', height: '100%' }}
-            contentFit="cover"
-          />
+          <Image source={{ uri: receipt.uri }} style={styles.image} contentFit="cover" />
         )}
       </View>
 
-      <View style={{ flex: 1, gap: Spacing.half }}>
-        <Text style={{ color: colors.text, fontSize: 15, fontWeight: '600' }}>
-          Receipt attached
-        </Text>
-        <Text numberOfLines={1} style={{ color: colors.textSecondary, fontSize: 13 }}>
+      <View style={styles.text}>
+        <Txt variant="bodyStrong">Receipt attached</Txt>
+        <Txt variant="footnote" tone="ink2" numberOfLines={1}>
           {size ? `${receipt.name} · ${size}` : receipt.name}
-        </Text>
+        </Txt>
       </View>
 
-      <Pressable accessibilityRole="button" onPress={onRemove} hitSlop={8}>
-        <Text style={{ color: colors.danger, fontSize: 15, fontWeight: '600' }}>Remove</Text>
+      <Pressable
+        onPress={onRemove}
+        hitSlop={12}
+        accessibilityRole="button"
+        accessibilityLabel="Remove the attached receipt"
+        style={({ pressed }) => pressed && styles.pressed}>
+        <Txt variant="calloutStrong" tone="danger">
+          Remove
+        </Txt>
       </Pressable>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 10,
+    paddingRight: 16,
+    borderRadius: radius.card,
+    borderCurve: 'continuous',
+  },
+  thumb: {
+    width: 56,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    borderRadius: radius.control,
+    borderCurve: 'continuous',
+  },
+  image: {
+    width: '100%',
+    height: '100%',
+  },
+  text: {
+    flex: 1,
+    gap: 2,
+  },
+  pressed: {
+    opacity: 0.55,
+  },
+});

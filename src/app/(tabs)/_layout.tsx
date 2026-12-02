@@ -1,23 +1,30 @@
-import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import { Tabs } from 'expo-router/js-tabs';
+
+import { AddPurchaseSheet } from '@/components/add-purchase-sheet';
+import { TabBar } from '@/components/tab-bar';
+import { usePalette } from '@/design';
+import { useSyncTimeZone } from '@/features/profile/queries';
+import { useAddPurchase } from '@/store/add-purchase';
 
 export default function TabsLayout() {
-  return (
-    <NativeTabs>
-      <NativeTabs.Trigger name="(index)">
-        <NativeTabs.Trigger.Label>Warranties</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          sf={{ default: 'checkmark.shield', selected: 'checkmark.shield.fill' }}
-          md="verified_user"
-        />
-      </NativeTabs.Trigger>
+  // Mounted only while signed in, which is exactly when the profile exists.
+  useSyncTimeZone();
+  const p = usePalette();
+  const addVisible = useAddPurchase((s) => s.visible);
+  const hideAdd = useAddPurchase((s) => s.hide);
 
-      <NativeTabs.Trigger name="(settings)">
-        <NativeTabs.Trigger.Label>Settings</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          sf={{ default: 'gearshape', selected: 'gearshape.fill' }}
-          md="settings"
-        />
-      </NativeTabs.Trigger>
-    </NativeTabs>
+  // JavaScript tabs with the app's own bar, so it looks the same on iOS and
+  // Android. Tabs are peers: no slide between them.
+  return (
+    <>
+      <Tabs
+        tabBar={(props) => <TabBar {...props} />}
+        screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: p.bg } }}>
+        <Tabs.Screen name="(index)" options={{ title: 'Warranties' }} />
+        <Tabs.Screen name="(purchases)" options={{ title: 'Purchases' }} />
+        <Tabs.Screen name="(settings)" options={{ title: 'Settings' }} />
+      </Tabs>
+      <AddPurchaseSheet visible={addVisible} onClose={hideAdd} />
+    </>
   );
 }

@@ -1,36 +1,62 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Keyboard, StyleSheet, type TextInput } from 'react-native';
+import Animated, { LinearTransition } from 'react-native-reanimated';
 
-import { Button } from '@/components/button';
-import { FormField } from '@/components/form-field';
-import { AuthDivider, GoogleButton } from '@/components/google-button';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { AuthScreen, OrDivider, SwitchLink } from '@/components/auth/auth-screen';
+import { GoogleButton, MIN_PASSWORD_LENGTH, PasswordField } from '@/components/auth/auth-fields';
+import { Button, Field, Note, duration, ease, haptics } from '@/design';
 import { useAuth } from '@/providers/auth-provider';
 
+const glide = LinearTransition.duration(duration.swap).easing(ease.out);
+
+type Invalid = { email?: string; password?: string };
+
 export default function SignUpScreen() {
-  const colors = useTheme();
   const router = useRouter();
   const { signUp, signInWithGoogle } = useAuth();
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [invalid, setInvalid] = useState<Invalid>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
 
+  // Editing again is the answer to an error, or a fresh attempt after a notice.
+  function clearMessages() {
+    if (error) setError(null);
+    if (notice) setNotice(null);
+    if (invalid.email || invalid.password) setInvalid({});
+  }
+
   async function handleSubmit() {
+    const address = email.trim();
+    const missing: Invalid = {
+      email: address ? undefined : 'Enter your email.',
+      password: password.length >= MIN_PASSWORD_LENGTH ? undefined : `Use at least ${MIN_PASSWORD_LENGTH} characters.`,
+    };
     setError(null);
     setNotice(null);
+    setInvalid(missing);
+    if (missing.email || missing.password) {
+      haptics.error();
+      return;
+    }
+
+    Keyboard.dismiss();
     setBusy(true);
     try {
-      await signUp(email.trim(), password, name.trim());
+      await signUp(address, password, name.trim());
       // With email confirmation enabled there is no session yet, so the auth
       // guard will not move us automatically.
+      haptics.success();
       setNotice('Account created. Check your inbox to confirm, then sign in.');
     } catch (cause) {
+      haptics.error();
       setError(cause instanceof Error ? cause.message : 'Could not create the account.');
     } finally {
       setBusy(false);
@@ -40,71 +66,108 @@ export default function SignUpScreen() {
   async function handleGoogle() {
     setError(null);
     setNotice(null);
+    setInvalid({});
     setGoogleBusy(true);
     try {
       await signInWithGoogle();
     } catch (cause) {
+      haptics.error();
       setError(cause instanceof Error ? cause.message : 'Could not sign in with Google.');
     } finally {
       setGoogleBusy(false);
     }
   }
 
+  const back = () => router.back();
+
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        style={{ backgroundColor: colors.background }}
-        contentContainerStyle={{
-          gap: Spacing.four,
-          padding: Spacing.four,
-          maxWidth: MaxContentWidth,
-          width: '100%',
-          alignSelf: 'center',
-        }}>
-        <View style={{ gap: Spacing.three }}>
-          <FormField label="Name" value={name} onChangeText={setName} placeholder="Your name" />
-          <FormField
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            autoComplete="email"
-            keyboardType="email-address"
-            placeholder="you@example.com"
-          />
-          <FormField
-            label="Password"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            autoComplete="new-password"
-            hint="At least 6 characters."
-          />
-        </View>
+    <AuthScreen
+      title="Create your account"
+      detail="Keep every receipt in one place and hear about a warranty before it ends."
+      onBack={back}
+      footer={notice ? null : <SwitchLink prompt="Already have an account?" title="Sign in" onPress={back} />}>
+      <Field
+        label="Name"
+        value={name}
+        onChangeText={(text) => {
+          setName(text);
+          clearMessages();
+        }}
+        placeholder="Your name"
+        autoCapitalize="words"
+        autoComplete="name"
+        textContentType="name"
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => emailRef.current?.focus()}
+      />
+      <Field
+        ref={emailRef}
+        label="Email"
+        value={email}
+        onChangeText={(text) => {
+          setEmail(text);
+          clearMessages();
+        }}
+        error={invalid.email}
+        placeholder="you@example.com"
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        textContentType="emailAddress"
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => passwordRef.current?.focus()}
+      />
+      <PasswordField
+        ref={passwordRef}
+        label="Password"
+        value={password}
+        onChangeText={(text) => {
+          setPassword(text);
+          clearMessages();
+        }}
+        error={invalid.password}
+        hint={`At least ${MIN_PASSWORD_LENGTH} characters.`}
+        placeholder="Choose a password"
+        autoComplete="new-password"
+        textContentType="newPassword"
+        returnKeyType="go"
+        onSubmitEditing={() => void handleSubmit()}
+      />
 
-        {error ? (
-          <Text selectable style={{ color: colors.danger, fontSize: 15 }}>
-            {error}
-          </Text>
-        ) : null}
-        {notice ? (
-          <Text selectable style={{ color: colors.success, fontSize: 15 }}>
-            {notice}
-          </Text>
-        ) : null}
+      {error ? (
+        <Animated.View layout={glide}>
+          <Note tone="danger">{error}</Note>
+        </Animated.View>
+      ) : null}
+      {notice ? (
+        <Animated.View layout={glide}>
+          <Note tone="success">{notice}</Note>
+        </Animated.View>
+      ) : null}
 
-        <Button
-          title="Create Account"
-          onPress={handleSubmit}
-          loading={busy}
-          disabled={googleBusy}
-        />
-        <AuthDivider />
-        <GoogleButton onPress={handleGoogle} loading={googleBusy} disabled={busy} />
-        <Button title="Back to Sign In" variant="secondary" onPress={() => router.back()} />
-      </ScrollView>
-    </KeyboardAvoidingView>
+      {/* Once the account exists, the next step is signing in; editing a
+          field brings the form's own buttons back. */}
+      {notice ? (
+        <Animated.View layout={glide} style={styles.actions}>
+          <Button title="Back to sign in" onPress={back} />
+        </Animated.View>
+      ) : (
+        <Animated.View layout={glide} style={styles.actions}>
+          <Button title="Create account" onPress={() => void handleSubmit()} busy={busy} disabled={googleBusy} />
+          <OrDivider />
+          <GoogleButton onPress={() => void handleGoogle()} busy={googleBusy} disabled={busy} />
+        </Animated.View>
+      )}
+    </AuthScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  actions: {
+    gap: 14,
+    marginTop: 8,
+  },
+});

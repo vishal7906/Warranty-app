@@ -1,9 +1,9 @@
--- Daily warranty-expiry push notification schedule.
+-- Hourly warranty-reminder schedule.
 --
--- Run manually, once, in the Supabase SQL editor (Database → SQL Editor).
--- Kept separate from schema.sql: this embeds a project-specific function URL
--- and a secret, and `cron.schedule`/`vault.create_secret` aren't safely
--- re-runnable the way schema.sql's `if not exists` statements are.
+-- Run in the Supabase SQL editor (Database → SQL Editor). Safe to re-run: the
+-- secret is only created if missing, and any existing job is replaced.
+-- Kept separate from schema.sql because it embeds a project-specific function
+-- URL and a secret.
 --
 -- Before running, replace:
 --   <PROJECT_REF>   — your Supabase project ref (from Project Settings → General)
@@ -13,6 +13,8 @@
 --                     These are two independent stores; nothing syncs them
 --                     automatically, so a mismatch here means every cron
 --                     invocation gets a 401 from the function.
+--                     To change an existing secret, use
+--                     vault.update_secret(<id>, '<new value>') instead.
 
 create extension if not exists pg_cron with schema extensions;
 create extension if not exists pg_net with schema extensions;
@@ -21,15 +23,20 @@ select vault.create_secret(
   '<CRON_SECRET>',
   'cron_secret',
   'Shared secret checked by send-warranty-notifications'
-);
+)
+where not exists (select 1 from vault.secrets where name = 'cron_secret');
 
--- Re-running this schedule (e.g. to change the time) requires unscheduling
--- the old job first, since cron.schedule errors on a duplicate job name:
---   select cron.unschedule('send-warranty-notifications-daily');
+-- cron.schedule errors on a duplicate job name, so clear out any earlier
+-- version first, including the old once-a-day job.
+select cron.unschedule(jobname)
+from cron.job
+where jobname in ('send-warranty-notifications-daily', 'send-warranty-notifications-hourly');
 
 select cron.schedule(
-  'send-warranty-notifications-daily',
-  '0 9 * * *', -- 09:00 UTC daily — pg_cron runs in UTC; adjust for your users' timezone
+  'send-warranty-notifications-hourly',
+  -- Every hour, on the hour. Each user picks their own local reminder time in
+  -- the app; the function only sends to users whose time has come.
+  '0 * * * *',
   $$
   select net.http_post(
     url := 'https://<PROJECT_REF>.supabase.co/functions/v1/send-warranty-notifications',

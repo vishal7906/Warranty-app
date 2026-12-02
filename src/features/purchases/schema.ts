@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import type { PurchaseRow } from '@/lib/database.types';
+
 const trimmedOptional = z
   .string()
   .trim()
@@ -28,6 +30,12 @@ export const purchaseFormSchema = z.object({
     .min(0, 'Cannot be negative')
     .max(600, 'That looks too long')
     .nullable(),
+  return_days: z
+    .number()
+    .int('Use whole days')
+    .min(0, 'Cannot be negative')
+    .max(365, 'That looks too long')
+    .nullable(),
   invoice_number: trimmedOptional,
   serial_number: trimmedOptional,
   notes: trimmedOptional,
@@ -36,19 +44,52 @@ export const purchaseFormSchema = z.object({
 export type PurchaseFormValues = z.input<typeof purchaseFormSchema>;
 export type PurchaseFormOutput = z.output<typeof purchaseFormSchema>;
 
-export const emptyPurchaseForm = (today: string): PurchaseFormValues => ({
+export const emptyPurchaseForm = (today: string, currency = 'INR'): PurchaseFormValues => ({
   product_name: '',
   brand: null,
   category: null,
   price: null,
-  currency: 'INR',
+  currency,
   purchase_date: today,
   seller: null,
   warranty_months: 12,
+  return_days: null,
   invoice_number: null,
   serial_number: null,
   notes: null,
 });
+
+/** Prefills the form from a saved purchase, for editing. */
+export const purchaseToFormValues = (purchase: PurchaseRow): PurchaseFormValues => ({
+  product_name: purchase.product_name,
+  brand: purchase.brand,
+  category: purchase.category,
+  price: purchase.price === null ? null : Number(purchase.price),
+  currency: purchase.currency,
+  purchase_date: purchase.purchase_date,
+  seller: purchase.seller,
+  warranty_months: purchase.warranty_months,
+  return_days: purchase.return_days ?? null,
+  invoice_number: purchase.invoice_number,
+  serial_number: purchase.serial_number,
+  notes: purchase.notes,
+});
+
+export type PurchaseFormErrors = Record<string, string>;
+
+/** Runs the form schema, keeping only the first message per field for display. */
+export function validatePurchaseForm(
+  values: PurchaseFormValues
+): { data: PurchaseFormOutput; errors: null } | { data: null; errors: PurchaseFormErrors } {
+  const parsed = purchaseFormSchema.safeParse(values);
+  if (parsed.success) return { data: parsed.data, errors: null };
+
+  const errors: PurchaseFormErrors = {};
+  for (const issue of parsed.error.issues) {
+    errors[String(issue.path[0])] ??= issue.message;
+  }
+  return { data: null, errors };
+}
 
 /**
  * Shape returned by the receipt-extraction AI; kept here so the manual form

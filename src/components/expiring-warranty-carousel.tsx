@@ -9,7 +9,7 @@ import { Radius, Spacing } from "@/constants/theme";
 import { type ExpiringItem } from "@/features/purchases/expiring-mock";
 import { describeRemaining, getWarrantyInfo } from "@/features/purchases/warranty";
 import { useTheme } from "@/hooks/use-theme";
-import { useCategoryOptions } from "@/store/categories";
+import { useCategoryOptions } from "@/features/categories/queries";
 
 const CARD_HEIGHT = 144;
 const CARD_RADIUS = 24;

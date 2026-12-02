@@ -2,7 +2,7 @@ import { Pressable, ScrollView, Text } from 'react-native';
 
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { useCategoryOptions } from '@/store/categories';
+import { useCategoryOptions } from '@/features/categories/queries';
 
 export function CategoryFilterRow({
   value,

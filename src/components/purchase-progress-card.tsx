@@ -8,7 +8,7 @@ import { type ExpiringItem } from "@/features/purchases/expiring-mock";
 import { formatDate } from "@/features/purchases/format";
 import { describeRemaining, getWarrantyInfo, WARRANTY_STATUS_LABEL } from "@/features/purchases/warranty";
 import { useTheme } from "@/hooks/use-theme";
-import { useCategoryOptions } from "@/store/categories";
+import { useCategoryOptions } from "@/features/categories/queries";
 
 const CARD_RADIUS = 20;
 

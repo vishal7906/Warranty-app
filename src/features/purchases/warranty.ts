@@ -1,4 +1,4 @@
-import { differenceInCalendarDays, addMonths, format, parseISO } from 'date-fns';
+import { addDays, differenceInCalendarDays, addMonths, format, parseISO } from 'date-fns';
 
 import type { PurchaseRow } from '@/lib/database.types';
 
@@ -27,6 +27,41 @@ export function computeWarrantyEnd(
 ): string | null {
   if (!warrantyMonths || warrantyMonths <= 0) return null;
   return toISODate(addMonths(parseISO(purchaseDate), warrantyMonths));
+}
+
+/** The last day a purchase can be returned, from its purchase date and the shop's window. */
+export function computeReturnBy(
+  purchaseDate: string,
+  returnDays: number | null | undefined
+): string | null {
+  if (returnDays === null || returnDays === undefined || returnDays <= 0) return null;
+  return toISODate(addDays(parseISO(purchaseDate), returnDays));
+}
+
+export type ReturnInfo = {
+  /** True through the last return day itself. */
+  open: boolean;
+  /** Negative once the window has closed. `null` when there is no window. */
+  daysLeft: number | null;
+  returnBy: Date | null;
+};
+
+export function getReturnInfo(
+  purchase: Pick<PurchaseRow, 'return_by'>,
+  now: Date = new Date()
+): ReturnInfo {
+  if (!purchase.return_by) return { open: false, daysLeft: null, returnBy: null };
+  const returnBy = parseISO(purchase.return_by);
+  const daysLeft = differenceInCalendarDays(returnBy, now);
+  return { open: daysLeft >= 0, daysLeft, returnBy };
+}
+
+/** "3 days left", "Last day today", "Closed". */
+export function describeReturnWindow(info: ReturnInfo): string {
+  if (info.daysLeft === null) return '';
+  if (info.daysLeft < 0) return 'Closed';
+  if (info.daysLeft === 0) return 'Last day today';
+  return `${info.daysLeft} day${info.daysLeft === 1 ? '' : 's'} left`;
 }
 
 export function getWarrantyInfo(

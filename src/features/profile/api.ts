@@ -1,0 +1,57 @@
+import type { ProfileRow } from '@/lib/database.types';
+import { supabase } from '@/lib/supabase';
+
+export type ProfileChanges = Partial<
+  Pick<
+    ProfileRow,
+    | 'name'
+    | 'default_currency'
+    | 'timezone'
+    | 'notifications_enabled'
+    | 'reminder_days'
+    | 'reminder_hour'
+  >
+>;
+
+/** Reads the id from the stored session rather than the network, so it works offline. */
+async function requireUserId(): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  const userId = data.session?.user.id;
+  if (!userId) throw new Error('You need to be signed in.');
+  return userId;
+}
+
+export async function getProfile(): Promise<ProfileRow> {
+  const userId = await requireUserId();
+  const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
+  if (error) throw error;
+  if (data) return data;
+
+  // Accounts created before the `handle_new_user` trigger have no row yet.
+  const { data: created, error: createError } = await supabase
+    .from('profiles')
+    .insert({ id: userId })
+    .select()
+    .single();
+  if (createError) throw createError;
+  return created;
+}
+
+export async function updateProfile(changes: ProfileChanges): Promise<ProfileRow> {
+  const userId = await requireUserId();
+  const { data, error } = await supabase
+    .from('profiles')
+    .update(changes)
+    .eq('id', userId)
+    .select()
+    .single();
+  if (error) throw error;
+
+  // The home greeting reads the name from the session, not the profile row.
+  if (changes.name !== undefined) {
+    const { error: authError } = await supabase.auth.updateUser({ data: { name: changes.name } });
+    if (authError) throw authError;
+  }
+
+  return data;
+}

@@ -1,14 +1,12 @@
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
-import { Radius, Spacing } from '@/constants/theme';
+import { GUTTER, Icon, PressScale, SectionHeader, Txt, radius, rgba, usePalette } from '@/design';
 import { isPdf } from '@/features/receipts/pick';
 import { useSignedUrl } from '@/features/receipts/queries';
-import { useTheme } from '@/hooks/use-theme';
 import type { ReceiptRow } from '@/lib/database.types';
 
-const TILE_SIZE = 96;
+const TILE = 104;
 
 /**
  * A single stored receipt. The bucket is private, so the image source is a
@@ -23,139 +21,138 @@ export function ReceiptThumbnail({
   onPress: () => void;
   onLongPress: () => void;
 }) {
-  const colors = useTheme();
+  const p = usePalette();
   const pdf = isPdf(receipt.file_type);
   // PDFs have no thumbnail to render, so don't spend a request signing one.
   const { data: url, isLoading, error } = useSignedUrl(pdf ? null : receipt.file_path);
 
   return (
-    <Pressable
-      accessibilityRole="imagebutton"
-      accessibilityLabel={pdf ? 'PDF receipt' : 'Receipt photo'}
+    <PressScale
       onPress={onPress}
       onLongPress={onLongPress}
-      style={({ pressed }) => ({
-        width: TILE_SIZE,
-        height: TILE_SIZE,
-        alignItems: 'center',
-        justifyContent: 'center',
-        overflow: 'hidden',
-        backgroundColor: colors.backgroundSelected,
-        borderRadius: Radius.control,
-        borderCurve: 'continuous',
-        opacity: pressed ? 0.7 : 1,
-      })}>
+      delayLongPress={350}
+      scaleTo={0.96}
+      accessibilityRole="imagebutton"
+      accessibilityLabel={pdf ? 'PDF receipt' : 'Receipt photo'}
+      accessibilityHint="Opens it. Long press to delete."
+      style={[styles.tile, { backgroundColor: p.well }]}>
       {pdf ? (
-        <View style={{ alignItems: 'center', gap: Spacing.one }}>
-          <Text style={{ fontSize: 26 }}>📄</Text>
-          <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>PDF</Text>
+        <View style={styles.pdf}>
+          <Icon name="document" size={28} color={p.ink2} strokeWidth={1.5} />
+          <Txt variant="captionStrong" tone="ink2">
+            PDF
+          </Txt>
         </View>
       ) : url ? (
-        <Image
-          source={{ uri: url }}
-          style={{ width: '100%', height: '100%' }}
-          contentFit="cover"
-          transition={150}
-        />
+        <Image source={{ uri: url }} style={styles.image} contentFit="cover" transition={150} />
       ) : isLoading ? (
-        <ActivityIndicator />
+        <ActivityIndicator color={p.ink3} />
       ) : (
-        <Text style={{ color: colors.textSecondary, fontSize: 12, textAlign: 'center' }}>
+        <Txt variant="caption" tone="ink3">
           {error ? 'Unavailable' : '—'}
-        </Text>
+        </Txt>
       )}
-    </Pressable>
+    </PressScale>
   );
 }
 
-/** The receipts strip on the purchase detail screen. */
+/** The receipts row on a purchase: thumbnails, then a tile to add another. */
 export function ReceiptGallery({
   receipts,
   isLoading,
+  isUploading,
+  error,
+  onOpen,
   onDelete,
   onAdd,
-  isUploading,
 }: {
   receipts: ReceiptRow[];
   isLoading: boolean;
+  isUploading: boolean;
+  /** Why the last upload failed. */
+  error?: string | null;
+  onOpen: (receipt: ReceiptRow) => void;
   onDelete: (receipt: ReceiptRow) => void;
   onAdd: () => void;
-  isUploading: boolean;
 }) {
-  const colors = useTheme();
-  const router = useRouter();
+  const p = usePalette();
+  const empty = !isLoading && receipts.length === 0 && !isUploading;
 
   return (
-    <View style={{ gap: Spacing.two }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}>
-        <Text
-          style={{
-            color: colors.textSecondary,
-            fontSize: 13,
-            fontWeight: '700',
-            letterSpacing: 0.5,
-          }}>
-          RECEIPTS
-        </Text>
-        <Pressable accessibilityRole="button" onPress={onAdd} disabled={isUploading}>
-          <Text
-            style={{
-              color: colors.tint,
-              fontSize: 15,
-              fontWeight: '600',
-              opacity: isUploading ? 0.5 : 1,
-            }}>
+    <View style={styles.root}>
+      <SectionHeader title={receipts.length ? `Receipts  ${receipts.length}` : 'Receipts'} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rail} contentContainerStyle={styles.railContent}>
+        {receipts.map((receipt) => (
+          <ReceiptThumbnail key={receipt.id} receipt={receipt} onPress={() => onOpen(receipt)} onLongPress={() => onDelete(receipt)} />
+        ))}
+        {isLoading || isUploading ? (
+          <View style={[styles.tile, { backgroundColor: p.well }]}>
+            <ActivityIndicator color={p.ink3} />
+          </View>
+        ) : null}
+        <PressScale
+          onPress={onAdd}
+          disabled={isUploading}
+          scaleTo={0.96}
+          fill={[p.accentSoft, rgba(p.solid, p.dark ? 0.3 : 0.16)]}
+          accessibilityRole="button"
+          accessibilityLabel="Add a receipt"
+          style={[styles.tile, styles.add, { borderColor: rgba(p.solid, p.dark ? 0.55 : 0.4) }]}>
+          <Icon name="add" size={24} color={p.solid} strokeWidth={1.8} />
+          <Txt variant="captionStrong" tone="solid">
             Add
-          </Text>
-        </Pressable>
-      </View>
-
-      {isLoading ? (
-        <ActivityIndicator style={{ alignSelf: 'flex-start' }} />
-      ) : receipts.length === 0 && !isUploading ? (
-        <Text style={{ color: colors.textSecondary, fontSize: 15 }}>
-          No receipts attached. Add a photo or PDF so the proof of purchase stays with the
-          warranty.
-        </Text>
+          </Txt>
+        </PressScale>
+      </ScrollView>
+      {error ? (
+        <Txt variant="footnote" tone="danger" style={styles.note} accessibilityLiveRegion="polite">
+          {error}
+        </Txt>
       ) : (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two }}>
-          {receipts.map((receipt) => (
-            <ReceiptThumbnail
-              key={receipt.id}
-              receipt={receipt}
-              onPress={() =>
-                router.push({ pathname: '/receipt/[id]', params: { id: receipt.id } })
-              }
-              onLongPress={() => onDelete(receipt)}
-            />
-          ))}
-          {isUploading ? (
-            <View
-              style={{
-                width: TILE_SIZE,
-                height: TILE_SIZE,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: colors.backgroundSelected,
-                borderRadius: Radius.control,
-                borderCurve: 'continuous',
-              }}>
-              <ActivityIndicator />
-            </View>
-          ) : null}
-        </View>
+        <Txt variant="footnote" tone="ink3" style={styles.note}>
+          {empty
+            ? 'No receipt yet. Add a photo or PDF so the proof of purchase stays with the warranty.'
+            : 'Tap to view. Press and hold to delete.'}
+        </Txt>
       )}
-
-      {receipts.length > 0 ? (
-        <Text style={{ color: colors.neutral, fontSize: 13 }}>
-          Tap to view. Press and hold to delete.
-        </Text>
-      ) : null}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: {
+    gap: 10,
+  },
+  rail: {
+    marginHorizontal: -GUTTER,
+  },
+  railContent: {
+    gap: 10,
+    paddingHorizontal: GUTTER,
+  },
+  tile: {
+    width: TILE,
+    height: TILE,
+    borderRadius: radius.control,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  add: {
+    gap: 4,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+  },
+  pdf: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  image: {
+    width: '100%',
+    height: '100%',
+  },
+  note: {
+    paddingHorizontal: 4,
+  },
+});

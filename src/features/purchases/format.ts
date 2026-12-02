@@ -26,3 +26,17 @@ export function formatWarrantyDuration(months: number | null | undefined): strin
   }
   return months === 1 ? '1 month' : `${months} months`;
 }
+
+/** Short form for tight spaces, e.g. "₹1.4L" or "$12K". Falls back to the full amount. */
+export function formatMoneyCompact(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency,
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    }).format(amount);
+  } catch {
+    return formatMoney(amount, currency);
+  }
+}

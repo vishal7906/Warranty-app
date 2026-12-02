@@ -27,9 +27,10 @@ Storage, and on-device receipt scanning with field extraction.
 
 2. **Run the schema.** Open Database → SQL Editor and run
    [`supabase/schema.sql`](supabase/schema.sql). It creates `profiles`,
-   `purchases`, `receipts`, and `reminders`, enables row level security so each
-   user only ever sees their own rows, and creates the private `receipts`
-   storage bucket that receipt uploads write into.
+   `purchases`, `receipts`, `reminders`, `claims` and `categories`, enables
+   row level security so each user only ever sees their own rows, and creates
+   the private `receipts` storage bucket that receipt uploads write into. It's
+   safe to re-run, so run it again after pulling changes that touch it.
 
 3. **Add credentials.** Copy the example env file and fill it in from
    Project Settings → API:
@@ -52,12 +53,17 @@ Storage, and on-device receipt scanning with field extraction.
    **Redirect URLs**:
 
    ```
-   warrantyapp://*
-   exp://*        # Expo Go, whose dev-server URL changes per machine
+   warrantyapp://**
+   exp://**       # Expo Go, whose dev-server URL changes per machine
    ```
 
-   Supabase otherwise defaults to `http://localhost:3000`, and confirmation
-   links dead-end on a page that isn't running. The app picks the session out
+   Use `**`, not `*`: Supabase's `*` stops at `/`, and a release build sends
+   `warrantyapp:///`. A dev build sends `warrantyapp://<ip>:8081/`, which
+   Supabase doesn't match even with `**`; it falls back to the Site URL, which
+   still opens the app.
+
+   Supabase otherwise defaults to `http://localhost:3000`: reset and
+   confirmation links (and Google sign-in) land on a page that isn't running. The app picks the session out
    of the returned URL fragment in
    [`auth-provider.tsx`](src/providers/auth-provider.tsx).
 
@@ -77,7 +83,23 @@ Storage, and on-device receipt scanning with field extraction.
    browser via `expo-web-browser` and reads the session out of the redirect, so
    it needs no native module and works in Expo Go.
 
-6. **Run it.**
+6. **Deploy the edge functions.**
+
+   ```bash
+   supabase functions deploy parse-receipt
+   supabase functions deploy delete-account
+   supabase functions deploy send-warranty-notifications --no-verify-jwt
+   ```
+
+   `parse-receipt` needs `supabase secrets set GROQ_API_KEY=...`, and
+   `send-warranty-notifications` needs `CRON_SECRET` plus the cron job in
+   [`supabase/cron-setup.sql`](supabase/cron-setup.sql), which runs it
+   hourly. Each user picks which milestones they get (30, 7 and 1 day(s)
+   before a warranty ends, and on the day) and the local hour they arrive,
+   under **Settings → Reminders**.
+   `delete-account` backs **Settings → Delete Account**.
+
+7. **Run it.**
 
    ```bash
    npm install

@@ -44,3 +44,6 @@ example
 
 # local secrets
 .env
+
+# Android emulator bug reports
+bugreport-*.zip

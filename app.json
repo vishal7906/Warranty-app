@@ -27,7 +27,7 @@
       "predictiveBackGestureEnabled": false,
       "package": "com.example.warrantymanager",
       "googleServicesFile": "./google-services.json",
-      "permissions": [
+      "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
       ]
     },
@@ -50,11 +50,35 @@
         "expo-image-picker",
         {
           "photosPermission": "Allow $(PRODUCT_NAME) to access your photos so you can attach a receipt to a purchase.",
-          "cameraPermission": "Allow $(PRODUCT_NAME) to use the camera so you can scan a receipt."
+          "cameraPermission": "Allow $(PRODUCT_NAME) to use the camera so you can scan a receipt.",
+          "microphonePermission": false
         }
       ],
       "expo-document-picker",
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "enableSceneSupport": true
+          }
+        }
+      ],
+      "expo-sharing",
+      "react-native-blob-util",
+      "expo-image",
+      "expo-web-browser",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/Inter-Regular.ttf",
+            "./assets/fonts/Inter-Medium.ttf",
+            "./assets/fonts/Inter-SemiBold.ttf",
+            "./assets/fonts/Inter-Bold.ttf"
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

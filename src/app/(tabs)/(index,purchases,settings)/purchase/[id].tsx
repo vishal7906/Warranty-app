@@ -1,0 +1,295 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { ClaimsSection } from '@/components/claims-section';
+import { WarrantyCard } from '@/components/purchases/warranty-card';
+import { ReceiptGallery } from '@/components/receipt-gallery';
+import { ReceiptSourceTray } from '@/components/receipt-source-tray';
+import { CategoryTile } from '@/components/warranty/category-tile';
+import { statusTone } from '@/components/warranty/status';
+import {
+  ConfirmTray,
+  EmptyState,
+  Page,
+  ROW_ICON_INSET,
+  Row,
+  RoundButton,
+  Section,
+  Skeleton,
+  SkeletonGroup,
+  Txt,
+  haptics,
+  radius,
+  usePalette,
+} from '@/design';
+import { useClaims } from '@/features/claims/queries';
+import { formatDate, formatMoney } from '@/features/purchases/format';
+import { useDeletePurchase, usePurchase } from '@/features/purchases/queries';
+import { getWarrantyInfo } from '@/features/purchases/warranty';
+import { useDeleteReceipt, useReceipts, useUploadReceipt } from '@/features/receipts/queries';
+import type { ReceiptRow } from '@/lib/database.types';
+
+export default function PurchaseDetailScreen() {
+  const router = useRouter();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { data: purchase, isLoading, error } = usePurchase(id);
+  const remove = useDeletePurchase();
+  const { data: receipts, isLoading: receiptsLoading } = useReceipts(id);
+  const { data: claims } = useClaims(id);
+  const upload = useUploadReceipt(id);
+  const removeReceipt = useDeleteReceipt(id);
+
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
+  const [receiptToDelete, setReceiptToDelete] = useState<ReceiptRow | null>(null);
+  const [receiptDeleteError, setReceiptDeleteError] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const back = () => router.back();
+
+  if (isLoading) {
+    return (
+      <Page onBack={back}>
+        <DetailSkeleton />
+      </Page>
+    );
+  }
+
+  if (error || !purchase) {
+    return (
+      <Page onBack={back}>
+        <EmptyState
+          icon="search"
+          title="Purchase not found"
+          message={error instanceof Error ? error.message : 'It may have been deleted.'}
+          action={{ label: 'Go back', kind: 'secondary', onPress: back }}
+        />
+      </Page>
+    );
+  }
+
+  const info = getWarrantyInfo(purchase);
+  const meta = [purchase.brand, purchase.category].filter(Boolean).join(' · ');
+  const receiptCount = receipts?.length ?? 0;
+  const claimCount = claims?.length ?? 0;
+  const deleteMessage = [
+    "This can't be undone.",
+    receiptCount ? `Its ${receiptCount === 1 ? 'receipt is' : `${receiptCount} receipts are`} deleted too.` : null,
+    claimCount ? 'So is its claims history.' : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  function deletePurchase() {
+    setDeleteError(null);
+    remove.mutate(id, {
+      onSuccess: () => {
+        haptics.success();
+        setConfirmingDelete(false);
+        router.back();
+      },
+      onError: (cause) => {
+        haptics.error();
+        setDeleteError(cause instanceof Error ? cause.message : "Couldn't delete it. Please try again.");
+      },
+    });
+  }
+
+  function deleteReceipt() {
+    if (!receiptToDelete) return;
+    setReceiptDeleteError(null);
+    removeReceipt.mutate(receiptToDelete, {
+      onSuccess: () => {
+        haptics.success();
+        setReceiptToDelete(null);
+      },
+      onError: (cause) => {
+        haptics.error();
+        setReceiptDeleteError(cause instanceof Error ? cause.message : "Couldn't delete it. Please try again.");
+      },
+    });
+  }
+
+  return (
+    <>
+      <Page
+        title={purchase.product_name}
+        showLargeTitle={false}
+        onBack={back}
+        actions={
+          <RoundButton
+            icon="edit"
+            label="Edit purchase"
+            floating
+            onPress={() => router.push({ pathname: '/edit-purchase/[id]', params: { id: purchase.id } })}
+          />
+        }>
+        <View style={styles.hero}>
+          <CategoryTile category={purchase.category} size={56} onWell={false} status={statusTone(info.status)} />
+          <View style={styles.heroText}>
+            <Txt variant="largeTitle" selectable accessibilityRole="header">
+              {purchase.product_name}
+            </Txt>
+            {meta ? (
+              <Txt variant="body" tone="ink2">
+                {meta}
+              </Txt>
+            ) : null}
+          </View>
+        </View>
+
+        <WarrantyCard purchase={purchase} />
+
+        <Section title="Purchase" inset={ROW_ICON_INSET}>
+          <Row title="Price" icon="wallet" value={formatMoney(purchase.price, purchase.currency)} />
+          <Row title="Purchased" icon="calendar" value={formatDate(purchase.purchase_date)} />
+          <Row title="Seller" icon="store" value={purchase.seller ?? '—'} />
+          {purchase.return_by ? <Row title="Return by" icon="returnBox" value={formatDate(purchase.return_by)} /> : null}
+        </Section>
+
+        {purchase.invoice_number || purchase.serial_number ? (
+          <Section title="Reference" inset={ROW_ICON_INSET} footer="Press and hold a number to copy it.">
+            <Row title="Invoice" icon="receipt" value={purchase.invoice_number ?? '—'} valueSelectable />
+            <Row title="Serial" icon="barcode" value={purchase.serial_number ?? '—'} valueSelectable />
+          </Section>
+        ) : null}
+
+        {purchase.notes ? (
+          <Section title="Notes">
+            <NotesBlock text={purchase.notes} />
+          </Section>
+        ) : null}
+
+        <ReceiptGallery
+          receipts={receipts ?? []}
+          isLoading={receiptsLoading}
+          isUploading={upload.isPending}
+          error={receiptError}
+          onOpen={(receipt) => router.push({ pathname: '/receipt/[id]', params: { id: receipt.id } })}
+          onDelete={(receipt) => {
+            haptics.tap();
+            setReceiptDeleteError(null);
+            setReceiptToDelete(receipt);
+          }}
+          onAdd={() => {
+            setReceiptError(null);
+            setSourceOpen(true);
+          }}
+        />
+
+        <ClaimsSection purchase={purchase} />
+
+        <Section>
+          <Row
+            title="Delete purchase"
+            destructive
+            chevron={false}
+            onPress={() => {
+              setDeleteError(null);
+              setConfirmingDelete(true);
+            }}
+          />
+        </Section>
+      </Page>
+
+      <ReceiptSourceTray
+        visible={sourceOpen}
+        onClose={() => setSourceOpen(false)}
+        onError={setReceiptError}
+        onPicked={(file) =>
+          upload.mutate(file, {
+            onSuccess: () => haptics.success(),
+            onError: (cause) => {
+              haptics.error();
+              setReceiptError(`Upload failed: ${cause instanceof Error ? cause.message : 'please try again.'}`);
+            },
+          })
+        }
+      />
+      <ConfirmTray
+        visible={receiptToDelete !== null}
+        onClose={() => setReceiptToDelete(null)}
+        onConfirm={deleteReceipt}
+        icon="trash"
+        destructive
+        busy={removeReceipt.isPending}
+        error={receiptDeleteError}
+        title="Delete this receipt?"
+        message="The file is removed from storage too."
+        confirmLabel="Delete receipt"
+      />
+      <ConfirmTray
+        visible={confirmingDelete}
+        onClose={() => setConfirmingDelete(false)}
+        onConfirm={deletePurchase}
+        icon="trash"
+        destructive
+        busy={remove.isPending}
+        error={deleteError}
+        title={`Delete ${purchase.product_name}?`}
+        message={deleteMessage}
+        confirmLabel="Delete purchase"
+      />
+    </>
+  );
+}
+
+function NotesBlock({ text }: { text: string }) {
+  return (
+    <View style={styles.notes}>
+      <Txt variant="body" selectable>
+        {text}
+      </Txt>
+    </View>
+  );
+}
+
+/** The detail's shape while it loads. */
+function DetailSkeleton() {
+  const p = usePalette();
+  return (
+    <SkeletonGroup style={styles.skeleton}>
+      <View style={styles.hero}>
+        <Skeleton width={56} height={56} radius={radius.tile} color={p.well} />
+        <View style={styles.heroText}>
+          <Skeleton width="70%" height={26} radius={8} />
+          <Skeleton width="40%" height={14} />
+        </View>
+      </View>
+      <View style={[styles.skeletonCard, { backgroundColor: p.well }]}>
+        <Skeleton width={80} height={20} radius={10} />
+        <Skeleton width={120} height={36} radius={8} />
+        <Skeleton height={4} radius={2} />
+      </View>
+      <View style={[styles.skeletonCard, { backgroundColor: p.well }]}>
+        <Skeleton width="80%" height={13} />
+        <Skeleton width="60%" height={13} />
+        <Skeleton width="70%" height={13} />
+      </View>
+    </SkeletonGroup>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: {
+    gap: 14,
+  },
+  heroText: {
+    gap: 4,
+  },
+  notes: {
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  skeleton: {
+    gap: 28,
+  },
+  skeletonCard: {
+    borderRadius: radius.surface,
+    borderCurve: 'continuous',
+    padding: 20,
+    gap: 14,
+  },
+});

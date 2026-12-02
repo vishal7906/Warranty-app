@@ -10,7 +10,7 @@ import { useTheme } from "@/hooks/use-theme";
 
 const appIcon = require("@/assets/images/icon.png");
 
-export function AppHeader({ name, onBellPress, onProfilePress }: { name: string; onBellPress?: () => void; onProfilePress?: () => void }) {
+export function AppHeader({ name, hasUnread = false, onBellPress, onProfilePress }: { name: string; hasUnread?: boolean; onBellPress?: () => void; onProfilePress?: () => void }) {
   const colors = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -39,8 +39,23 @@ export function AppHeader({ name, onBellPress, onProfilePress }: { name: string;
         </View>
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: Spacing.two }}>
-          <HeaderIconButton onPress={onBellPress} accessibilityLabel="Notifications" backgroundColor={colors.backgroundElement}>
+          <HeaderIconButton onPress={onBellPress} accessibilityLabel={hasUnread ? "Notifications, unread" : "Notifications"} backgroundColor={colors.backgroundElement}>
             <BellIcon color={colors.text} size={18} />
+            {hasUnread ? (
+              <View
+                style={{
+                  position: "absolute",
+                  top: 10,
+                  right: 11,
+                  width: 9,
+                  height: 9,
+                  borderRadius: 4.5,
+                  backgroundColor: colors.danger,
+                  borderWidth: 1.5,
+                  borderColor: colors.backgroundElement,
+                }}
+              />
+            ) : null}
           </HeaderIconButton>
           <HeaderIconButton onPress={onProfilePress} accessibilityLabel="Profile" backgroundColor={colors.backgroundElement}>
             <ProfileIcon color={colors.text} size={18} />

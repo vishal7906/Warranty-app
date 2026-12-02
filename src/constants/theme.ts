@@ -74,7 +74,8 @@ export const Spacing = {
   six: 64,
 } as const;
 
-export const Radius = { card: 14, control: 10, pill: 999 } as const;
+/** Shape rule: cards 14, controls 10, icon tiles 8, chips are pills. */
+export const Radius = { card: 14, control: 10, tile: 8, pill: 999 } as const;
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;

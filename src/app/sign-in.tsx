@@ -1,11 +1,11 @@
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Keyboard, StyleSheet, type TextInput, View } from 'react-native';
+import { Keyboard, StyleSheet, type TextInput } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 
 import { AuthScreen, OrDivider, SwitchLink } from '@/components/auth/auth-screen';
 import { GoogleButton, PasswordField } from '@/components/auth/auth-fields';
-import { Button, Field, Note, TextLink, duration, ease, haptics } from '@/design';
+import { Button, Field, Note, duration, ease, haptics } from '@/design';
 import { useAuth } from '@/providers/auth-provider';
 
 // Blocks below an error glide down to make room for it.
@@ -109,16 +109,6 @@ export default function SignInScreen() {
         returnKeyType="go"
         onSubmitEditing={() => void handleSubmit()}
       />
-      <View style={styles.forgot}>
-        <TextLink
-          title="Forgot password?"
-          onPress={() => {
-            const address = email.trim();
-            router.push({ pathname: '/forgot-password', params: address ? { email: address } : {} });
-          }}
-        />
-      </View>
-
       {error ? (
         <Animated.View layout={glide}>
           <Note tone="danger">{error}</Note>
@@ -135,10 +125,6 @@ export default function SignInScreen() {
 }
 
 const styles = StyleSheet.create({
-  forgot: {
-    alignItems: 'flex-end',
-    marginTop: -4,
-  },
   actions: {
     gap: 14,
     marginTop: 8,

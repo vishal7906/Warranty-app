@@ -1,21 +1,21 @@
 {
   "project_info": {
-    "project_number": "60912737594",
-    "project_id": "warranty-app-400f5",
-    "storage_bucket": "warranty-app-400f5.firebasestorage.app"
+    "project_number": "318673961124",
+    "project_id": "warrantymanager-f1cc3",
+    "storage_bucket": "warrantymanager-f1cc3.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:60912737594:android:dc8ddb965aa7749cf6c403",
+        "mobilesdk_app_id": "1:318673961124:android:808811d45597ee5c58a631",
         "android_client_info": {
-          "package_name": "com.example.warrantymanager"
+          "package_name": "com.warrantymanager.app"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyDauT9BCCY-xo8OiRD21UdB3je_s3tS9to"
+          "current_key": "AIzaSyC9hpLK_WtKEzr9u6yaYal8pzaWfHkbmyU"
         }
       ],
       "services": {

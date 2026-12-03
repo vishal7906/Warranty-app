@@ -4,18 +4,30 @@
  *
  * The Groq API key lives only in this function's environment (`supabase
  * secrets set GROQ_API_KEY=...`) — it never reaches the client bundle.
- * Supabase verifies the caller's JWT before this code runs (the project
- * default), so no auth check is done here.
+ *
+ * Supabase's JWT check lets any holder of the app's public anon key through,
+ * so this also requires a signed-in user and caps how many receipts each user
+ * can scan per day, which keeps the shared Groq quota from being used up.
  *
  * Groq's vision models don't accept PDFs, only images — this endpoint
  * rejects PDFs outright so the client can fall back to attaching the file
  * without a scan, same as before there was any AI extraction at all.
  */
 
+import { createClient } from 'jsr:@supabase/supabase-js@2';
+
 const GROQ_API_KEY = Deno.env.get('GROQ_API_KEY');
-// Groq's only vision-capable model as of writing; JSON mode works alongside
-// image input on this one, unlike the strict-schema models.
-const GROQ_MODEL = Deno.env.get('GROQ_MODEL') ?? 'qwen/qwen3.6-27b';
+/** Receipts one user can scan in a rolling 24 hours (`supabase secrets set SCANS_PER_DAY=...`). */
+const SCANS_PER_DAY = Number(Deno.env.get('SCANS_PER_DAY') ?? '30');
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+
+// A Groq vision model; JSON mode works alongside image input on this one,
+// unlike the strict-schema models. Groq retires models without much notice (the
+// previous default, qwen/qwen3.6-27b, now answers 404 model_not_found), so
+// change it with `supabase secrets set GROQ_MODEL=...` rather than a redeploy.
+const GROQ_MODEL = Deno.env.get('GROQ_MODEL') ?? 'qwen/qwen3.8-27b';
 
 // Base64 inflates raw bytes by ~4/3, so this comfortably covers the app's
 // 10 MB upload cap while staying under Groq's 20 MB per-request limit.
@@ -58,6 +70,11 @@ Deno.serve(async (req) => {
     return json({ error: 'Receipt scanning is not configured on the server.' }, 500);
   }
 
+  const token = req.headers.get('Authorization')?.replace(/^Bearer /, '');
+  const { data: auth } = token ? await admin.auth.getUser(token) : { data: { user: null } };
+  const userId = auth.user?.id;
+  if (!userId) return json({ error: 'You need to be signed in.' }, 401);
+
   let body: { fileBase64?: string; mimeType?: string };
   try {
     body = await req.json();
@@ -75,6 +92,24 @@ Deno.serve(async (req) => {
   if (fileBase64.length > MAX_BASE64_LENGTH) {
     return json({ error: 'That file is too large to scan.' }, 400);
   }
+
+  // Counted before the call, so a failing request can't be retried for free.
+  const since = new Date(Date.now() - DAY_MS).toISOString();
+  const { count, error: countError } = await admin
+    .from('receipt_scans')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .gte('created_at', since);
+  if (countError) {
+    console.error('Counting scans failed', countError);
+    return json({ error: 'The receipt could not be read.' }, 500);
+  }
+  if ((count ?? 0) >= SCANS_PER_DAY) {
+    return json({ error: `You've reached today's limit of ${SCANS_PER_DAY} scanned receipts. Try again tomorrow, or enter it yourself.` }, 429);
+  }
+  await admin.from('receipt_scans').insert({ user_id: userId });
+  // Rows older than the window no longer count, so they can go.
+  await admin.from('receipt_scans').delete().eq('user_id', userId).lt('created_at', since);
 
   const groqRequest = {
     model: GROQ_MODEL,

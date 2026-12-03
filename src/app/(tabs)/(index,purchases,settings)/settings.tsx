@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
@@ -28,6 +29,7 @@ import { exportData, type ExportFormat } from '@/features/export/report';
 import { useProfile } from '@/features/profile/queries';
 import { formatHour } from '@/features/profile/reminders';
 import { EXPIRING_SOON_DAYS, UPCOMING_DAYS } from '@/features/purchases/warranty';
+import { PRIVACY_POLICY_URL } from '@/lib/env';
 import { useAuth } from '@/providers/auth-provider';
 import { type AppearanceMode, useAppearance } from '@/store/appearance';
 
@@ -188,6 +190,9 @@ export default function SettingsScreen() {
         </Section>
 
         <Section inset={ROW_ICON_INSET}>
+          {PRIVACY_POLICY_URL ? (
+            <Row icon="shield" title="Privacy policy" onPress={() => void WebBrowser.openBrowserAsync(PRIVACY_POLICY_URL)} />
+          ) : null}
           <Row
             icon="logout"
             title="Sign out"

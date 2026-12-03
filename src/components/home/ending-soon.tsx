@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { CategoryTile } from '@/components/warranty/category-tile';
 import { CoverBar, coverLeft, describeEnd, remainingParts, statusTone } from '@/components/warranty/status';
 import { GUTTER, PressScale, SectionHeader, Txt, radius, usePalette } from '@/design';
-import type { ExpiringItem } from '@/features/purchases/expiring-mock';
+import type { ExpiringItem } from '@/features/purchases/expiring-item';
 import { getWarrantyInfo } from '@/features/purchases/warranty';
 
 const GAP = 12;

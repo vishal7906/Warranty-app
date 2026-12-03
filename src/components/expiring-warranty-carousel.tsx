@@ -6,7 +6,7 @@ import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue,
 
 import type { CategoryOption } from "@/constants/categories";
 import { Radius, Spacing } from "@/constants/theme";
-import { type ExpiringItem } from "@/features/purchases/expiring-mock";
+import { type ExpiringItem } from "@/features/purchases/expiring-item";
 import { describeRemaining, getWarrantyInfo } from "@/features/purchases/warranty";
 import { useTheme } from "@/hooks/use-theme";
 import { useCategoryOptions } from "@/features/categories/queries";

@@ -4,7 +4,7 @@ import { Pressable, Text, View } from "react-native";
 
 import { useWarrantyColor } from "@/components/warranty-badge";
 import { Radius, Spacing } from "@/constants/theme";
-import { type ExpiringItem } from "@/features/purchases/expiring-mock";
+import { type ExpiringItem } from "@/features/purchases/expiring-item";
 import { formatDate } from "@/features/purchases/format";
 import { describeRemaining, getWarrantyInfo, WARRANTY_STATUS_LABEL } from "@/features/purchases/warranty";
 import { useTheme } from "@/hooks/use-theme";

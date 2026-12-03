@@ -163,6 +163,21 @@ create table if not exists public.categories (
 create unique index if not exists categories_user_name_uidx
   on public.categories (user_id, lower(name));
 
+-- ------------------------------------------------------------ receipt_scans --
+-- One row per receipt read by the parse-receipt function, so it can cap how
+-- many a user scans per day. Only the function (service role) touches it:
+-- RLS is on and no policy grants anyone else access.
+create table if not exists public.receipt_scans (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists receipt_scans_user_created_idx
+  on public.receipt_scans (user_id, created_at);
+
+alter table public.receipt_scans enable row level security;
+
 -- ------------------------------------------------------- device_push_tokens --
 create table if not exists public.device_push_tokens (
   id uuid primary key default gen_random_uuid(),

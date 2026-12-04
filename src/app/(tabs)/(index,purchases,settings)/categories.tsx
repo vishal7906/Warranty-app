@@ -101,7 +101,7 @@ export default function CategoriesScreen() {
             return (
               <Row
                 key={category.id}
-                leading={<CategoryTile category={category.name} size={TILE} />}
+                leading={<CategoryTile category={category.name} size={TILE} tappable />}
                 title={category.name}
                 trailing={
                   pending ? undefined : (
@@ -125,7 +125,7 @@ export default function CategoriesScreen() {
       <Animated.View layout={glide}>
         <Section title="Built-in" inset={rowInset(TILE)}>
           {DEFAULT_CATEGORIES.map((category) => (
-            <Row key={category.key} leading={<CategoryTile category={category.label} size={TILE} />} title={category.label} />
+            <Row key={category.key} leading={<CategoryTile category={category.label} size={TILE} tappable />} title={category.label} />
           ))}
         </Section>
       </Animated.View>

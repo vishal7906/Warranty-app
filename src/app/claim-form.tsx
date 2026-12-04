@@ -296,7 +296,7 @@ function WarrantyContext({ purchase }: { purchase: PurchaseRow }) {
 
   return (
     <View style={[styles.context, { backgroundColor: p.well }]}>
-      <CategoryTile category={purchase.category} size={44} status={tone} />
+      <CategoryTile category={purchase.category} size={44} status={tone} tappable />
       <View style={styles.contextText}>
         <Txt variant="bodyStrong" numberOfLines={1}>
           {purchase.product_name}

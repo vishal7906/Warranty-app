@@ -1,6 +1,6 @@
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
@@ -17,145 +17,214 @@ import Animated, {
 import Svg, { Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import {
+  BEAM_WIDTH,
+  BEAM_Y,
+  FRAME_PATH,
+  FRAME_STROKE,
+  MARK_HALF_HEIGHT,
+  MarkGradients,
+  PAPER,
+  PAPER_PATH,
+  PAPER_STROKE,
+  PRINTS,
+  type Print,
+  TICK_PATH,
+  TICK_WIDTH,
+  UNREAD,
+  beamOutsidePath,
+  beamPath,
+  glowPath,
+  place,
+  sweptPath,
+} from '@/components/scan-mark';
 import { BRAND, ease, font, headingTracking } from '@/design';
-
-// The app's mark, on its 24pt grid: the same shield and tick as the icon and
-// the login screen (warrantyFill in scripts/icon-glyphs.json).
-const SHIELD =
-  'M18.7088 3.49534C16.8165 2.55382 14.5009 2 12 2C9.4991 2 7.1835 2.55382 5.29116 3.49534C4.36318 3.95706 3.89919 4.18792 3.4496 4.91378C3 5.63965 3 6.34248 3 7.74814V11.2371C3 16.9205 7.54236 20.0804 10.173 21.4338C10.9067 21.8113 11.2735 22 12 22C12.7265 22 13.0933 21.8113 13.8269 21.4338C16.4576 20.0804 21 16.9205 21 11.2371L21 7.74814C21 6.34249 21 5.63966 20.5504 4.91378C20.1008 4.18791 19.6368 3.95706 18.7088 3.49534Z';
-const TICK = 'M9 11.5C9 11.5 10.4079 11.7519 11 13.5C11 13.5 12.5 10.5 15 9.5';
-/** Each path's length along its curves, so a dash of it can draw it in. */
-const SHIELD_LENGTH = 61.57;
-const TICK_LENGTH = 8.72;
 
 const NAME = 'Warranty Manager';
 /** What the app does for you, in a breath: it keeps track so you don't have to. */
 const TAGLINE = 'Every warranty, remembered.';
 
-const MARK = 112;
+/** Points per unit of the mark's 100-unit grid (src/components/scan-mark.tsx). */
+const UNIT = 1.25;
 /** The mark sits this far above the middle, so it and the words under it balance. */
-const LIFT = 44;
-/** How far the shield draws back before the app opens through it. */
+const LIFT = 46;
+/** How far the mark draws back before the app opens through the receipt. */
 const DIP = 0.88;
-/** A frame far bigger than any screen, so a shield-shaped hole can be cut in it. */
-const FRAME_RECT = 'M-600 -600H624V624H-600Z';
-
-type Segments = (readonly [string, number[]])[];
-function segments(d: string): Segments {
-  return Array.from(d.matchAll(/([MLHVCZ])([^MLHVCZ]*)/g), ([, command, args]) => {
-    const numbers = args.trim() ? args.trim().split(/[\s,]+/).map(Number) : [];
-    return [command, numbers] as const;
-  });
-}
-const SHIELD_SEGMENTS = segments(SHIELD);
-const TICK_SEGMENTS = segments(TICK);
-
-/** A path on the 24pt grid, scaled by `s` about the grid's centre (x and y alike, so H and V need nothing special). */
-function scalePath(path: Segments, s: number) {
-  'worklet';
-  let d = '';
-  for (const [command, numbers] of path) {
-    d += command;
-    for (const n of numbers) d += `${(12 + (n - 12) * s).toFixed(3)} `;
-  }
-  return d;
-}
+/** A frame far bigger than any screen, so a receipt-shaped hole can be cut in it. */
+const FRAME_RECT = 'M-4000 -4000H4000V4000H-4000Z';
+/** How much wider the viewfinder starts, before it closes in on the receipt like a camera finding focus. */
+const FOCUS = 0.22;
+/** How far the receipt rises as it arrives. */
+const RISE = 10;
+/** Where the scan line starts: just inside the receipt's top. */
+const SWEEP_FROM = PAPER.top + 4;
+/** The scan line reads a line of print over this distance as it passes it. */
+const READ = 4;
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 /**
- * The launch, after the native splash, on the same blue so the handover
- * can't be seen: the shield's outline draws itself, fills, and its tick
- * draws; the name rises out of a slot word by word, then the tagline. Then
- * the words go, the shield draws back a touch, and the app opens up through
- * it. Reduce Motion shows the finished screen and fades.
+ * The launch, after the native splash, on the same blue so the handover can't
+ * be seen. The viewfinder closes in as the receipt rises into it, then the
+ * scan line sweeps down it, turning each line it reads brand blue, and comes
+ * to rest where the app icon shows it. The name rises out of a slot word by
+ * word, then the tagline. Then the words go and the mark draws back a touch.
+ * It plays as soon as it is on screen, whatever the app is still loading; the
+ * app opens up through the receipt once that has played and `ready` is true,
+ * so nothing is ever cut short or shown half-loaded. Reduce Motion shows the
+ * finished screen and fades.
  */
-export function LaunchSplash({ onDone }: { onDone: () => void }) {
+export function LaunchSplash({ ready, onDone }: { ready: boolean; onDone: () => void }) {
   const { width: W, height: H } = useWindowDimensions();
-  const unit = MARK / 24;
   const centreY = H / 2 - LIFT;
-  // The screen in grid units, with the shield's centre where the mark sits.
-  const viewBox = `${12 - W / 2 / unit} ${12 - centreY / unit} ${W / unit} ${H / unit}`;
-  // How far the shield must grow for its middle (about 7 units out from its
-  // centre in every direction) to pass the farthest corner.
-  const through = (Math.hypot(W / 2, Math.max(centreY, H - centreY)) / (7 * unit)) * 1.15;
+  // The screen in grid units, with the mark's centre where it sits.
+  const viewBox = `${-W / 2 / UNIT} ${-centreY / UNIT} ${W / UNIT} ${H / UNIT}`;
+  // How far the receipt must grow for its narrowest reach from the centre
+  // (sideways, to its edges) to pass the farthest corner of the screen.
+  const through = (Math.hypot(W / 2, Math.max(centreY, H - centreY)) / (PAPER.right * UNIT)) * 1.1;
 
   const reduceMotion = useReducedMotion();
   const started = useRef(false);
-  const outline = useSharedValue(0);
-  const fill = useSharedValue(0);
-  const tick = useSharedValue(0);
+  const corners = useSharedValue(0);
+  const paper = useSharedValue(0);
+  const scan = useSharedValue(0);
   const words = useSharedValue(0);
   const line = useSharedValue(0);
   const dip = useSharedValue(0);
   const zoom = useSharedValue(0);
   const fade = useSharedValue(0);
 
-  // Once this has drawn over the native splash, take over from it.
+  // The opening can start once the intro has played and the app is ready.
+  const [introDone, setIntroDone] = useState(false);
+  const readyAt = useRef(0);
+  const opened = useRef(false);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(() => {
+    const pending = timers.current;
+    return () => pending.forEach(clearTimeout);
+  }, []);
+
+  useEffect(() => {
+    if (ready && !readyAt.current) readyAt.current = Date.now();
+  }, [ready]);
+
+  // Play the intro. Called once the view has laid out; it waits for that frame
+  // to be painted, then lifts the native splash (the same blue, so the swap
+  // can't be seen) and only then starts the clock, so no frame of the drawing
+  // is spent hidden behind the native splash or skipped while it goes.
   function start() {
     if (started.current) return;
     started.current = true;
-    SplashScreen.hide();
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        SplashScreen.hide();
+        requestAnimationFrame(play);
+      })
+    );
+  }
+
+  function play() {
+    if (reduceMotion) {
+      corners.set(1);
+      paper.set(1);
+      scan.set(1);
+      words.set(1);
+      line.set(1);
+      timers.current.push(setTimeout(() => setIntroDone(true), 900));
+      return;
+    }
+    corners.set(withTiming(1, { duration: 420, easing: ease.out }));
+    paper.set(withDelay(80, withTiming(1, { duration: 400, easing: ease.out })));
+    scan.set(withDelay(420, withTiming(1, { duration: 720, easing: ease.inOut })));
+    words.set(withDelay(700, withTiming(1, { duration: 600, easing: Easing.linear })));
+    line.set(withDelay(1040, withTiming(1, { duration: 400, easing: ease.out })));
+    dip.set(
+      withDelay(
+        1950,
+        withTiming(1, { duration: 220, easing: ease.inOut }, (finished) => {
+          'worklet';
+          if (finished) scheduleOnRN(setIntroDone, true);
+        })
+      )
+    );
+  }
+
+  // Open onto the app: the receipt grows until the app shows through it. If
+  // the app only just became ready, give its first screen a moment to draw so
+  // the hole never shows an empty page.
+  useEffect(() => {
+    if (!introDone || !ready || opened.current) return;
+    opened.current = true;
     const done = (finished?: boolean) => {
       'worklet';
       if (finished) scheduleOnRN(onDone);
     };
-    if (reduceMotion) {
-      outline.set(1);
-      fill.set(1);
-      tick.set(1);
-      words.set(1);
-      line.set(1);
-      fade.set(withDelay(900, withTiming(1, { duration: 250 }, done)));
-      return;
-    }
-    outline.set(withTiming(1, { duration: 560, easing: ease.inOut }));
-    fill.set(withDelay(480, withTiming(1, { duration: 240, easing: ease.out })));
-    tick.set(withDelay(620, withTiming(1, { duration: 360, easing: Easing.bezier(0.65, 0, 0.35, 1) })));
-    words.set(withDelay(680, withTiming(1, { duration: 600, easing: Easing.linear })));
-    line.set(withDelay(1020, withTiming(1, { duration: 400, easing: ease.out })));
-    dip.set(withDelay(1950, withTiming(1, { duration: 220, easing: ease.inOut })));
-    zoom.set(withDelay(2170, withTiming(1, { duration: 560, easing: Easing.bezier(0.6, 0, 0.9, 0.6) }, done)));
-  }
+    const open = () => {
+      if (reduceMotion) fade.set(withTiming(1, { duration: 250 }, done));
+      else zoom.set(withTiming(1, { duration: 560, easing: Easing.bezier(0.6, 0, 0.9, 0.6) }, done));
+    };
+    const wait = Math.max(0, readyAt.current + 150 - Date.now());
+    if (wait === 0) open();
+    else timers.current.push(setTimeout(open, wait));
+  }, [introDone, ready, reduceMotion, fade, zoom, onDone]);
 
   // Growing by the same factor each frame reads as a steady push forward.
   const scale = useDerivedValue(() => (1 - (1 - DIP) * dip.get()) * (through / DIP) ** zoom.get());
-  // Once it starts opening, the white goes, so the app shows through the hole.
-  const white = useDerivedValue(() => interpolate(zoom.get(), [0, 0.3], [1, 0], 'clamp'));
+  // Once it starts opening, the mark goes, so the app shows through the hole.
+  const shown = useDerivedValue(() => interpolate(zoom.get(), [0, 0.3], [1, 0], 'clamp'));
+  const rise = useDerivedValue(() => (1 - paper.get()) * RISE);
+  const beamY = useDerivedValue(() => SWEEP_FROM + (BEAM_Y - SWEEP_FROM) * scan.get());
+  // The scan line comes on as it starts to move.
+  const beamOn = useDerivedValue(() => interpolate(scan.get(), [0, 0.08], [0, 1], 'clamp') * shown.get());
 
   const rootStyle = useAnimatedStyle(() => ({ opacity: 1 - fade.get() }));
-  // Solid until the shield opens: before then the hole would show the app.
+  // Solid until the receipt opens: before then the hole would show the app.
   const backdropStyle = useAnimatedStyle(() => ({ opacity: zoom.get() > 0 ? 0 : 1 }));
-  // The words go as the shield draws back.
+  // The words go as the mark draws back.
   const wordsStyle = useAnimatedStyle(() => ({ opacity: 1 - dip.get() }));
   const lineStyle = useAnimatedStyle(() => ({
     opacity: line.get(),
     transform: [{ translateY: (1 - line.get()) * 8 }],
   }));
 
-  const holeProps = useAnimatedProps(() => ({ d: FRAME_RECT + scalePath(SHIELD_SEGMENTS, scale.get()) }));
-  // Drawn as a line first, then swapped for the filled shield (whose own
-  // stroke is the same line), which is the one that scales.
-  const outlineProps = useAnimatedProps(() => ({
-    strokeDashoffset: SHIELD_LENGTH * (1 - outline.get()),
-    strokeOpacity: outline.get() > 0 && fill.get() < 1 ? 1 : 0,
+  const holeProps = useAnimatedProps(() => ({ d: FRAME_RECT + place(PAPER_PATH, scale.get()) }));
+  const frameProps = useAnimatedProps(() => ({
+    d: place(FRAME_PATH, scale.get() * (1 + FOCUS * (1 - corners.get()))),
+    strokeWidth: FRAME_STROKE * scale.get(),
+    strokeOpacity: corners.get() * shown.get(),
   }));
-  const shieldProps = useAnimatedProps(() => ({
-    d: scalePath(SHIELD_SEGMENTS, scale.get()),
-    strokeWidth: 1.5 * scale.get(),
-    fillOpacity: fill.get() * white.get(),
-    strokeOpacity: fill.get() * white.get(),
+  const beamOutsideProps = useAnimatedProps(() => ({
+    d: beamOutsidePath(beamY.get(), scale.get(), rise.get()),
+    strokeWidth: BEAM_WIDTH * scale.get(),
+    strokeOpacity: beamOn.get(),
   }));
-  // The same for the tick: a dash draws it, then a solid copy takes over.
-  const tickDrawProps = useAnimatedProps(() => ({
-    strokeDashoffset: TICK_LENGTH * (1 - tick.get()),
-    strokeOpacity: tick.get() > 0 && tick.get() < 1 ? 1 : 0,
+  const paperProps = useAnimatedProps(() => ({
+    d: place(PAPER_PATH, scale.get(), rise.get()),
+    strokeWidth: PAPER_STROKE * scale.get(),
+    fillOpacity: paper.get() * shown.get(),
+    strokeOpacity: paper.get() * shown.get(),
+  }));
+  const sweptProps = useAnimatedProps(() => ({
+    d: sweptPath(beamY.get(), scale.get(), rise.get()),
+    fillOpacity: beamOn.get(),
   }));
   const tickProps = useAnimatedProps(() => ({
-    d: scalePath(TICK_SEGMENTS, scale.get()),
-    strokeWidth: 1.8 * scale.get(),
-    strokeOpacity: tick.get() < 1 ? 0 : white.get(),
+    d: place(TICK_PATH, scale.get(), rise.get()),
+    strokeWidth: TICK_WIDTH * scale.get(),
+    strokeOpacity: paper.get() * shown.get(),
   }));
+  const glowProps = useAnimatedProps(() => ({
+    d: glowPath(beamY.get(), scale.get(), rise.get()),
+    fillOpacity: beamOn.get(),
+  }));
+  const beamProps = useAnimatedProps(() => ({
+    d: beamPath(beamY.get(), scale.get(), rise.get()),
+    strokeWidth: BEAM_WIDTH * scale.get(),
+    strokeOpacity: beamOn.get(),
+  }));
+
+  const markBottom = centreY + MARK_HALF_HEIGHT * UNIT;
 
   return (
     <Animated.View
@@ -167,31 +236,20 @@ export function LaunchSplash({ onDone }: { onDone: () => void }) {
       <StatusBar style="light" />
       <Animated.View style={[styles.backdrop, backdropStyle]} />
       <Svg style={StyleSheet.absoluteFill} viewBox={viewBox}>
+        <MarkGradients id="launch" />
         <AnimatedPath fill={BRAND} fillRule="evenodd" animatedProps={holeProps} />
-        <AnimatedPath
-          d={SHIELD}
-          fill="none"
-          stroke="#FFFFFF"
-          strokeWidth={1.5}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          strokeDasharray={[SHIELD_LENGTH, SHIELD_LENGTH]}
-          animatedProps={outlineProps}
-        />
-        <AnimatedPath fill="#FFFFFF" stroke="#FFFFFF" strokeLinejoin="round" animatedProps={shieldProps} />
-        <AnimatedPath
-          d={TICK}
-          fill="none"
-          stroke={BRAND}
-          strokeWidth={1.8}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeDasharray={[TICK_LENGTH, TICK_LENGTH]}
-          animatedProps={tickDrawProps}
-        />
-        <AnimatedPath fill="none" stroke={BRAND} strokeLinecap="round" strokeLinejoin="round" animatedProps={tickProps} />
+        <AnimatedPath fill="none" stroke="#FFFFFF" strokeLinecap="round" strokeLinejoin="round" animatedProps={frameProps} />
+        <AnimatedPath fill="none" stroke="#FFFFFF" strokeLinecap="round" animatedProps={beamOutsideProps} />
+        <AnimatedPath fill="#FFFFFF" stroke="#FFFFFF" strokeLinejoin="round" animatedProps={paperProps} />
+        <AnimatedPath fill="url(#launch-swept)" animatedProps={sweptProps} />
+        {PRINTS.map((print, i) => (
+          <Printed key={i} print={print} scale={scale} rise={rise} beamY={beamY} paper={paper} shown={shown} />
+        ))}
+        <AnimatedPath fill="none" stroke="#FFFFFF" strokeLinecap="round" strokeLinejoin="round" animatedProps={tickProps} />
+        <AnimatedPath fill="url(#launch-glow)" animatedProps={glowProps} />
+        <AnimatedPath fill="none" stroke={BRAND} animatedProps={beamProps} />
       </Svg>
-      <Animated.View style={[styles.words, { top: centreY + MARK / 2 + 26 }, wordsStyle]}>
+      <Animated.View style={[styles.words, { top: markBottom + 24 }, wordsStyle]}>
         <View style={styles.name}>
           {NAME.split(' ').map((word, index, all) => (
             <SlotWord key={word} word={word} index={index} count={all.length} progress={words} />
@@ -202,6 +260,49 @@ export function LaunchSplash({ onDone }: { onDone: () => void }) {
         </Animated.Text>
       </Animated.View>
     </Animated.View>
+  );
+}
+
+/** A line of print on the receipt: pale, with a brand-blue copy over it that comes in as the scan line reads it. */
+function Printed({
+  print,
+  scale,
+  rise,
+  beamY,
+  paper,
+  shown,
+}: {
+  print: Print;
+  scale: SharedValue<number>;
+  rise: SharedValue<number>;
+  beamY: SharedValue<number>;
+  paper: SharedValue<number>;
+  shown: SharedValue<number>;
+}) {
+  const { path, y, width, fill } = print;
+  const paleProps = useAnimatedProps(() => {
+    const opacity = paper.get() * shown.get();
+    return {
+      d: place(path, scale.get(), rise.get()),
+      strokeWidth: width * scale.get(),
+      strokeOpacity: opacity,
+      fillOpacity: opacity,
+    };
+  });
+  const readProps = useAnimatedProps(() => {
+    const opacity = interpolate(beamY.get(), [y, y + READ], [0, 1], 'clamp') * paper.get() * shown.get();
+    return {
+      d: place(path, scale.get(), rise.get()),
+      strokeWidth: width * scale.get(),
+      strokeOpacity: opacity,
+      fillOpacity: opacity,
+    };
+  });
+  return (
+    <>
+      <AnimatedPath fill={fill ? UNREAD : 'none'} stroke={UNREAD} strokeLinecap="round" strokeLinejoin="round" animatedProps={paleProps} />
+      <AnimatedPath fill={fill ? BRAND : 'none'} stroke={BRAND} strokeLinecap="round" strokeLinejoin="round" animatedProps={readProps} />
+    </>
   );
 }
 

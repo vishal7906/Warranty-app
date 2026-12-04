@@ -26,7 +26,7 @@ export function Chip({
   count?: number;
   selected?: boolean;
   dot?: string;
-  /** Drawn before the label: a category's emoji. */
+  /** Drawn before the label: a category's icon. */
   icon?: ReactElement;
   /** The selected look: its text and ground. Defaults to the brand's. */
   tint?: { ink: string; fill: string };

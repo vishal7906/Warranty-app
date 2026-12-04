@@ -97,10 +97,10 @@ function Calendar({
   const [month, setMonth] = useState(() => startOfMonth(selected ?? today));
   const first = startOfWeek(month);
   const days = Array.from({ length: 42 }, (_, i) => addDays(first, i));
-  // Drop a last row that is all next month.
-  const rows = [0, 1, 2, 3, 4, 5]
-    .map((r) => days.slice(r * 7, r * 7 + 7))
-    .filter((row, r) => r < 5 || isSameMonth(row[0], month));
+  // Always six rows, even when the last is all next month (drawn empty). The
+  // tray sits on the bottom edge and sizes to its content, so a month with a
+  // different row count would move the header and chevrons under the finger.
+  const rows = [0, 1, 2, 3, 4, 5].map((r) => days.slice(r * 7, r * 7 + 7));
 
   const max = maximumDate ? startOfDay(maximumDate) : null;
   const min = minimumDate ? startOfDay(minimumDate) : null;

@@ -1,7 +1,7 @@
-import * as Notifications from 'expo-notifications';
-import * as TaskManager from 'expo-task-manager';
+import * as Notifications from "expo-notifications";
+import * as TaskManager from "expo-task-manager";
 
-import { ANDROID_CHANNEL_ID, ensureAndroidChannel } from '@/features/notifications/push';
+import { ANDROID_CHANNEL_ID, ensureAndroidChannel } from "@/features/notifications/push";
 
 /**
  * All our pushes are data-only (no title/body of their own) so the platform
@@ -11,7 +11,7 @@ import { ANDROID_CHANNEL_ID, ensureAndroidChannel } from '@/features/notificatio
  * background or killed, so this is the one place a reminder is shown.
  */
 export type WarrantyPushData = {
-  type: 'warranty_expiring' | 'return_window_closing';
+  type: "warranty_expiring" | "return_window_closing";
   purchaseId: string;
   productName: string;
   daysRemaining: number;
@@ -19,7 +19,7 @@ export type WarrantyPushData = {
   body: string;
 };
 
-export const PUSH_BACKGROUND_TASK = 'warranty-push-background-task';
+export const PUSH_BACKGROUND_TASK = "warranty-push-background-task";
 
 Notifications.setNotificationHandler({
   // The data-only push itself also reaches this handler while the app is
@@ -30,7 +30,7 @@ Notifications.setNotificationHandler({
     return {
       shouldShowBanner: show,
       shouldShowList: show,
-      shouldPlaySound: false,
+      shouldPlaySound: show,
       shouldSetBadge: false,
     };
   },

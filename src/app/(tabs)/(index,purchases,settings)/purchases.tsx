@@ -146,7 +146,7 @@ export default function PurchasesScreen() {
             {category ? (
               <Chip
                 label={category}
-                icon={<CategoryGlyph category={category} size={18} />}
+                icon={<CategoryGlyph category={category} size={18} playKey={category} playOnMount />}
                 selected
                 onPress={() => setCategory(null)}
                 onClear={() => setCategory(null)}

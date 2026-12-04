@@ -3,12 +3,11 @@ import { type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScanMark } from '@/components/scan-mark';
 import {
-  BRAND,
   FloatingBack,
   FormScroll,
   GUTTER,
-  Icon,
   ScreenEdge,
   TOP_BAR,
   TextLink,
@@ -80,7 +79,7 @@ export function AuthScreen({
   );
 }
 
-/** The app's mark: the warranty shield on the brand gradient. The tick is cut in the gradient's middle colour. */
+/** The app's mark as the app icon shows it: a receipt being scanned, on the brand gradient. */
 export function AppMark({ size, style }: { size: number; style?: StyleProp<ViewStyle> }) {
   const p = usePalette();
   return (
@@ -97,7 +96,7 @@ export function AppMark({ size, style }: { size: number; style?: StyleProp<ViewS
         },
         style,
       ]}>
-      <Icon name="warrantyFill" size={size * 0.56} color={p.onSolid} knockout={BRAND} />
+      <ScanMark size={size} />
     </View>
   );
 }

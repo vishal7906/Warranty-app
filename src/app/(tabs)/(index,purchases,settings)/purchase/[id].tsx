@@ -127,7 +127,7 @@ export default function PurchaseDetailScreen() {
           />
         }>
         <View style={styles.hero}>
-          <CategoryTile category={purchase.category} size={56} onWell={false} status={statusTone(info.status)} />
+          <CategoryTile category={purchase.category} size={56} onWell={false} status={statusTone(info.status)} tappable />
           <View style={styles.heroText}>
             <Txt variant="largeTitle" selectable accessibilityRole="header">
               {purchase.product_name}

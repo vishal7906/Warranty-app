@@ -17,7 +17,7 @@ const SIGNED_URL_TTL_SECONDS = 60 * 60;
  * `Blob` as multipart — so neither of the obvious approaches works here. Raw
  * bytes are passed through as the request body instead.
  */
-async function readBytes(file: PickedReceipt): Promise<ArrayBuffer> {
+export async function readBytes(file: PickedReceipt): Promise<ArrayBuffer> {
   if (process.env.EXPO_OS === 'web') {
     // Web pickers hand back `blob:` and `data:` URLs, which fetch does read.
     const response = await fetch(file.uri);
@@ -57,6 +57,13 @@ export async function listReceipts(purchaseId: string): Promise<ReceiptRow[]> {
 
   if (error) throw error;
   return data ?? [];
+}
+
+/** The purchases that have at least one receipt, as ids (one per receipt). */
+export async function listReceiptOwners(): Promise<string[]> {
+  const { data, error } = await supabase.from('receipts').select('purchase_id');
+  if (error) throw error;
+  return (data ?? []).map((row) => row.purchase_id);
 }
 
 export async function getReceipt(id: string): Promise<ReceiptRow> {

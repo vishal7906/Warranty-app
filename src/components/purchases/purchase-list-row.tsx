@@ -1,35 +1,30 @@
+import { format } from 'date-fns';
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { SYNC_LABEL } from '@/components/sync-notes';
-import { CategoryTile } from '@/components/warranty/category-tile';
-import { describeEnd, statusTone, toneColors } from '@/components/warranty/status';
-import { Icon, PressScale, ROW_PRESS_DELAY, Txt, radius, usePalette } from '@/design';
+import { PurchaseThumb } from '@/components/purchases/purchase-thumb';
+import { PressScale, ROW_PRESS_DELAY, Txt, radius, usePalette } from '@/design';
+import { shortCountdown } from '@/features/purchases/deadlines';
 import { formatMoney } from '@/features/purchases/format';
-import { getWarrantyInfo, type WarrantyInfo } from '@/features/purchases/warranty';
+import { getReturnInfo, getWarrantyInfo } from '@/features/purchases/warranty';
 import type { PurchaseRow } from '@/lib/database.types';
 
-const TILE = 44;
+const ROW_PAD = 16;
+const TILE = 40;
+const TILE_GAP = 12;
+/** Wide enough for "11 mo" or "Ended", so the countdowns line up as a column. */
+const LEFT_COL = 52;
 /** Where the hairline between rows starts: past the tile, where the text does. */
-export const LIST_ROW_INSET = 16 + TILE + 12;
-
-/** "6 months left", "12 days left", "Ended 2 months ago". Empty without a warranty. */
-function timeLeft(info: WarrantyInfo): string {
-  const days = info.daysRemaining;
-  if (days === null) return '';
-  if (days < 0) {
-    const ago = Math.abs(days);
-    return ago < 60 ? `${ago} day${ago === 1 ? '' : 's'} ago` : `${Math.floor(ago / 30.4)} months ago`;
-  }
-  if (days === 0) return 'Last day';
-  if (days < 60) return `${days} day${days === 1 ? '' : 's'} left`;
-  return `${Math.floor(days / 30.4)} months left`;
-}
+export const LIST_ROW_INSET = ROW_PAD + TILE + TILE_GAP;
 
 /**
- * One purchase in the list, as a row of a rounded group: the first and last
- * rows of a group take its corners. Tap opens it; a long press offers to
- * delete it.
+ * One purchase in the list, as a row of a rounded group (the first and last
+ * rows take its corners): its photo (or category icon), name, price and shop, and how long
+ * its warranty has left in a column on the right. That column is the only
+ * colour in the row, and only once the end is near. While the shop still
+ * takes it back, that matters more than the shop's name, so it takes its
+ * place. Tap opens it; a long press offers to delete it.
  */
 export const PurchaseListRow = memo(function PurchaseListRow({
   purchase,
@@ -49,14 +44,22 @@ export const PurchaseListRow = memo(function PurchaseListRow({
 }) {
   const p = usePalette();
   const info = getWarrantyInfo(purchase);
-  const tone = statusTone(info.status);
-  const end = describeEnd(purchase, info);
-  const left = timeLeft(info);
+  const returns = getReturnInfo(purchase);
+  const left = info.daysRemaining === null ? '—' : shortCountdown(info.daysRemaining);
+  const soon = info.status === 'expiring';
+  const ended = info.status === 'expired';
   const price = purchase.price === null ? null : formatMoney(purchase.price, purchase.currency);
+  const where =
+    returns.open && returns.returnBy ? `Return by ${format(returns.returnBy, 'd MMM')}` : (purchase.seller ?? purchase.brand);
   const syncLabel = sync ? SYNC_LABEL[sync] : null;
+  const subtitle = [price, where].filter(Boolean).join('  ·  ');
+
+  const spoken =
+    info.daysRemaining === null ? 'no warranty' : ended ? 'warranty ended' : left === 'Today' ? 'warranty ends today' : `${left} of warranty left`;
 
   return (
     <View style={[styles.group, { backgroundColor: p.well }, first && styles.first, last && styles.last]}>
+      {first ? null : <View style={[styles.hairline, { backgroundColor: p.line }]} />}
       <PressScale
         onPress={() => onOpen(purchase.id)}
         onLongPress={() => onLongPress(purchase)}
@@ -65,43 +68,37 @@ export const PurchaseListRow = memo(function PurchaseListRow({
         fill={[p.well, p.fillPress]}
         pressDelay={ROW_PRESS_DELAY}
         accessibilityRole="button"
-        accessibilityLabel={[purchase.product_name, end, syncLabel ?? left, price].filter(Boolean).join(', ')}
+        accessibilityLabel={[purchase.product_name, syncLabel, spoken, price, where].filter(Boolean).join(', ')}
         accessibilityHint="Opens the purchase. Long press to delete."
         accessibilityActions={[{ name: 'longpress', label: 'Delete' }]}
         onAccessibilityAction={(e) => {
           if (e.nativeEvent.actionName === 'longpress') onLongPress(purchase);
         }}
         style={styles.row}>
-        <CategoryTile category={purchase.category} size={TILE} status={tone} />
+        <PurchaseThumb purchase={purchase} size={TILE} />
         <View style={styles.text}>
-          {/* The price shares the name's line, so the dates below get the full width. */}
-          <View style={styles.topLine}>
-            <Txt variant="bodyStrong" numberOfLines={1} style={styles.name}>
-              {purchase.product_name}
-            </Txt>
-            {price ? (
-              <Txt variant="callout" tone="ink2" numberOfLines={1} style={styles.price}>
-                {price}
-              </Txt>
-            ) : null}
-          </View>
-          <Txt variant="footnote" tone="ink2" numberOfLines={1}>
-            {end}
-            {syncLabel ? (
-              // Takes the time-left slot: until it syncs, that is the news.
-              <Txt variant="footnote" style={{ color: sync === 'failed' ? p.danger : p.ink3 }}>
-                {`  ·  ${syncLabel}`}
-              </Txt>
-            ) : left ? (
-              <Txt variant="footnote" style={{ color: tone === 'muted' ? p.ink3 : toneColors(p, tone).text }}>
-                {`  ·  ${left}`}
-              </Txt>
-            ) : null}
+          <Txt variant="bodyStrong" numberOfLines={1} tone={ended ? 'ink2' : 'ink'}>
+            {purchase.product_name}
           </Txt>
+          {syncLabel ? (
+            // Until it syncs, that is the news.
+            <Txt variant="footnote" numberOfLines={1} style={{ color: sync === 'failed' ? p.danger : p.ink3 }}>
+              {syncLabel}
+            </Txt>
+          ) : subtitle ? (
+            <Txt variant="footnote" tone="ink2" numberOfLines={1} style={styles.tabular}>
+              {subtitle}
+            </Txt>
+          ) : null}
         </View>
-        <Icon name="forward" size={16} color={p.ink3} strokeWidth={1.8} />
+        <Txt
+          variant={soon ? 'calloutStrong' : 'callout'}
+          tone={soon ? 'warn' : 'ink3'}
+          numberOfLines={1}
+          style={[styles.left, styles.tabular]}>
+          {left}
+        </Txt>
       </PressScale>
-      {last ? null : <View style={[styles.hairline, { backgroundColor: p.line }]} />}
     </View>
   );
 });
@@ -121,28 +118,23 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
   },
   row: {
-    minHeight: 72,
+    minHeight: 68,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
+    gap: TILE_GAP,
+    paddingHorizontal: ROW_PAD,
     paddingVertical: 12,
   },
   text: {
     flex: 1,
-    gap: 2,
+    gap: 1,
   },
-  topLine: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 8,
+  left: {
+    width: LEFT_COL,
+    textAlign: 'right',
   },
-  name: {
-    flex: 1,
-  },
-  price: {
+  tabular: {
     fontVariant: ['tabular-nums'],
-    flexShrink: 0,
   },
   hairline: {
     height: StyleSheet.hairlineWidth,

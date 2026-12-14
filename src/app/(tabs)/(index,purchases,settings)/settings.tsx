@@ -27,7 +27,7 @@ import {
 } from '@/design';
 import { useCustomCategories } from '@/features/categories/queries';
 import { exportData, type ExportFormat } from '@/features/export/report';
-import { useProfile } from '@/features/profile/queries';
+import { useAvatarImage, useProfile } from '@/features/profile/queries';
 import { useOutboxSummary } from '@/features/purchases/queries';
 import { formatHour } from '@/features/profile/reminders';
 import { EXPIRING_SOON_DAYS, UPCOMING_DAYS } from '@/features/purchases/warranty';
@@ -54,6 +54,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { session, signOut, deleteAccount } = useAuth();
   const { data: profile } = useProfile();
+  const avatarImage = useAvatarImage();
   const { data: customCategories } = useCustomCategories();
   const outbox = useOutboxSummary();
   const appearance = useAppearance((s) => s.mode);
@@ -131,7 +132,7 @@ export default function SettingsScreen() {
     <Page title="Settings" inTabs>
       <Section>
         <Row
-          leading={<Avatar name={name || email} size={52} />}
+          leading={<Avatar name={name || email} size={52} image={avatarImage} />}
           title={name || 'Your profile'}
           subtitle={email}
           onPress={() => router.push('/profile')}

@@ -52,9 +52,17 @@ export type RowChange =
  * from the cache, and iOS moves the app's folder between updates, so only the
  * name is kept, not a full path.
  */
-export type AttachChange = Base & { op: 'attach'; file: Omit<PickedReceipt, 'uri'> & { stored: string } };
+export type AttachChange = Base & { op: 'attach'; file: StoredFile };
 
-export type Change = RowChange | AttachChange;
+/**
+ * A product photo to set once its purchase is on the server, stored like a
+ * queued receipt; `null` takes the photo away.
+ */
+export type PhotoChange = Base & { op: 'photo'; file: StoredFile | null };
+
+type StoredFile = Omit<PickedReceipt, 'uri'> & { stored: string };
+
+export type Change = RowChange | AttachChange | PhotoChange;
 
 type OutboxState = {
   changes: Change[];
@@ -78,18 +86,17 @@ export const useOutbox = create<OutboxState>()(
   )
 );
 
-const isRow = (change: Change): change is RowChange => change.op !== 'attach';
+export const isRow = (change: Change): change is RowChange => change.op !== 'attach' && change.op !== 'photo';
 
 const PENDING_RECEIPTS = 'pending-receipts';
 
-/** The app's copy of a queued receipt, as a file the uploader can read. */
-export function storedReceipt(change: AttachChange): PickedReceipt {
-  const { stored, ...file } = change.file;
+/** The app's copy of a queued receipt or photo, as a file the uploader can read. */
+export function storedReceipt({ stored, ...file }: StoredFile): PickedReceipt {
   return { ...file, uri: new File(Paths.document, PENDING_RECEIPTS, stored).uri };
 }
 
-/** Copies a picked receipt somewhere the system won't clear, to upload later. */
-export async function keepReceipt(file: PickedReceipt, key: string): Promise<AttachChange['file']> {
+/** Copies a picked receipt or photo somewhere the system won't clear, to upload later. */
+export async function keepReceipt(file: PickedReceipt, key: string): Promise<StoredFile> {
   const folder = new Directory(Paths.document, PENDING_RECEIPTS);
   folder.create({ intermediates: true, idempotent: true });
   const stored = `${key}.${extensionFor(file)}`;
@@ -97,9 +104,9 @@ export async function keepReceipt(file: PickedReceipt, key: string): Promise<Att
   return { name: file.name, mimeType: file.mimeType, size: file.size, stored };
 }
 
-/** Removes the app's own copy of a queued receipt. */
+/** Removes the app's own copy of a queued receipt or photo. */
 function dropFile(change: Change) {
-  if (change.op !== 'attach') return;
+  if (isRow(change) || !change.file) return;
   try {
     const file = new File(Paths.document, PENDING_RECEIPTS, change.file.stored);
     if (file.exists) file.delete();
@@ -145,13 +152,19 @@ export function enqueue(next: Change): { key: string | null; fresh: boolean } {
       list = [...list, next];
     }
 
-    // Receipts waiting for a purchase that is being deleted will never be needed.
+    // Receipts and photos waiting for a purchase that is being deleted will never be needed.
     if (next.op === 'delete') {
-      const orphaned = list.filter((change) => change.op === 'attach' && change.purchaseId === next.purchaseId && change.key !== sending);
+      const orphaned = list.filter((change) => !isRow(change) && change.purchaseId === next.purchaseId && change.key !== sending);
       orphaned.forEach(dropFile);
       list = list.filter((change) => !orphaned.includes(change));
     }
   } else {
+    if (next.op === 'photo') {
+      // A newer photo replaces one that hasn't been sent: only the last is wanted.
+      const replaced = list.filter((change) => change.op === 'photo' && change.purchaseId === next.purchaseId && change.key !== sending);
+      replaced.forEach(dropFile);
+      list = list.filter((change) => !replaced.includes(change));
+    }
     list = [...list, next];
   }
 
@@ -255,9 +268,20 @@ export function pendingByPurchase(changes: Change[], userId: string | undefined)
     if (current?.state === 'failed') continue;
     if (change.failure) {
       result.set(change.purchaseId, { state: 'failed', op: change.op, key: change.key, message: change.failure.message });
-    } else if (!current || current.op === 'attach') {
+    } else if (!current || current.op === 'attach' || current.op === 'photo') {
       result.set(change.purchaseId, { state: 'pending', op: change.op, key: change.key });
     }
   }
   return result;
+}
+
+/**
+ * The newest unsent photo change for a purchase: the new photo as a local file
+ * to show until it syncs, `null` when the photo is being taken away, or
+ * `undefined` when nothing is waiting.
+ */
+export function pendingPhotoUri(changes: Change[], purchaseId: string): string | null | undefined {
+  const change = changes.findLast((c): c is PhotoChange => c.op === 'photo' && c.purchaseId === purchaseId);
+  if (!change) return undefined;
+  return change.file ? storedReceipt(change.file).uri : null;
 }

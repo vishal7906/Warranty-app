@@ -70,7 +70,7 @@ function PendingThumbnail({ change }: { change: AttachChange }) {
       {pdf ? (
         <Icon name="document" size={28} color={p.ink3} strokeWidth={1.5} />
       ) : (
-        <Image source={{ uri: storedReceipt(change).uri }} style={[styles.image, styles.waiting]} contentFit="cover" />
+        <Image source={{ uri: storedReceipt(change.file).uri }} style={[styles.image, styles.waiting]} contentFit="cover" />
       )}
       <View style={[styles.badge, { backgroundColor: failed ? p.dangerFill : p.card }]}>
         <Icon name={failed ? 'alert' : 'clock'} size={14} color={failed ? p.danger : p.ink2} strokeWidth={1.8} />

@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
-import { getProfile, updateProfile, type ProfileChanges } from '@/features/profile/api';
+import { getProfile, setAvatar, updateProfile, type ProfileChanges } from '@/features/profile/api';
+import type { PickedReceipt } from '@/features/receipts/pick';
+import { useSignedUrl } from '@/features/receipts/queries';
 import type { ProfileRow } from '@/lib/database.types';
 
 export const profileKeys = {
@@ -31,6 +33,25 @@ export function useUpdateProfile() {
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: profileKeys.all }),
   });
+}
+
+/** Sets the profile picture, or removes it with `null`. */
+export function useSetAvatar() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ current, file }: { current: string | null; file: PickedReceipt | null }) => setAvatar(current, file),
+    onSuccess: (profile) => queryClient.setQueryData(profileKeys.all, profile),
+  });
+}
+
+/**
+ * The user's profile picture, ready for `Avatar`, or nothing while there is
+ * none. Cached by its path, since every signed URL for it is different.
+ */
+export function useAvatarImage(): { uri: string; cacheKey: string } | undefined {
+  const { data: profile } = useProfile();
+  const { data: uri } = useSignedUrl(profile?.avatar_path);
+  return uri && profile?.avatar_path ? { uri, cacheKey: profile.avatar_path } : undefined;
 }
 
 /** The device's IANA time zone, e.g. `Asia/Kolkata`. */

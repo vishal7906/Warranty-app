@@ -122,6 +122,14 @@ function RootNavigator() {
             }}
           />
           <Stack.Screen
+            name="photo/[id]"
+            options={{
+              presentation: "fullScreenModal",
+              animation: "slide_from_bottom",
+              headerShown: false,
+            }}
+          />
+          <Stack.Screen
             name="edit-purchase/[id]"
             options={{
               presentation: "fullScreenModal",

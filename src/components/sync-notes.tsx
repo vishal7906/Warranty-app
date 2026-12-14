@@ -11,6 +11,7 @@ const FAILED: Record<Change['op'], string> = {
   update: "Your changes couldn't be saved.",
   delete: "This purchase couldn't be deleted.",
   attach: "A receipt couldn't be uploaded.",
+  photo: "The product photo couldn't be saved.",
 };
 
 const DISCARD: Record<Change['op'], string> = {
@@ -18,6 +19,7 @@ const DISCARD: Record<Change['op'], string> = {
   update: 'Undo changes',
   delete: 'Keep purchase',
   attach: 'Remove receipt',
+  photo: 'Undo photo change',
 };
 
 /** Short labels for a purchase's row in a list. */
@@ -106,7 +108,9 @@ export function OutboxNote() {
     const text =
       change.op === 'attach'
         ? 'A receipt couldn’t be uploaded. Open its purchase to see why.'
-        : `“${change.row.product_name}” couldn’t be ${change.op === 'delete' ? 'deleted' : 'saved'}. Open it to see why.`;
+        : change.op === 'photo'
+          ? 'A product photo couldn’t be saved. Open its purchase to see why.'
+          : `“${change.row.product_name}” couldn’t be ${change.op === 'delete' ? 'deleted' : 'saved'}. Open it to see why.`;
     return <Note tone="danger">{text}</Note>;
   }
   if (failed.length > 1) {

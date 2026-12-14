@@ -1,3 +1,5 @@
+import { removePhoto, uploadPhoto } from '@/features/photos/api';
+import type { PickedReceipt } from '@/features/receipts/pick';
 import type { ProfileRow } from '@/lib/database.types';
 import { FriendlyError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
@@ -54,5 +56,18 @@ export async function updateProfile(changes: ProfileChanges): Promise<ProfileRow
     if (authError) throw authError;
   }
 
+  return data;
+}
+
+/** Sets the profile picture, or clears it with `null`, removing the old file once nothing points at it. */
+export async function setAvatar(current: string | null, file: PickedReceipt | null): Promise<ProfileRow> {
+  const userId = await requireUserId();
+  const path = file ? await uploadPhoto(userId, 'avatar', file) : null;
+  const { data, error } = await supabase.from('profiles').update({ avatar_path: path }).eq('id', userId).select().single();
+  if (error) {
+    await removePhoto(path);
+    throw error;
+  }
+  await removePhoto(current);
   return data;
 }

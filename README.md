@@ -1,4 +1,4 @@
-# Warranty Manager
+# KeepSlip
 
 > Never lose a receipt or forget a warranty again.
 
@@ -224,6 +224,12 @@ cosmetic — the bucket's RLS policy compares it to `auth.uid()`, so the layout
 and [`supabase/schema.sql`](supabase/schema.sql) have to change together.
 Because the bucket is private, viewing a receipt goes through a signed URL that
 expires after an hour rather than a stable public path.
+
+The same bucket holds each purchase's product photo
+(`<user_id>/<purchase_id>/photo-<n>.<ext>`, in `purchases.image_path`) and the
+profile picture (`<user_id>/avatar-<n>.<ext>`, in `profiles.avatar_path`). Both
+are set from the app (tap the icon on a purchase, or the picture on Profile) and
+shown through signed URLs too.
 
 | Rule            | Value                                          |
 | --------------- | ---------------------------------------------- |

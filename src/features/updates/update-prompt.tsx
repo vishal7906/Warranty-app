@@ -100,7 +100,7 @@ function UpdateFlow() {
       onConfirm={() => void restart()}
       icon="refresh"
       title="Update ready"
-      message="A new version of Warranty Manager has been downloaded. Restart to start using it."
+      message="A new version of KeepSlip has been downloaded. Restart to start using it."
       confirmLabel="Restart now"
       cancelLabel="Later"
       busy={restarting}

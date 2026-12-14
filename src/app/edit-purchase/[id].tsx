@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { PurchaseFormFields } from "@/components/purchase-form-fields";
+import { PhotoField } from "@/components/purchases/photo-field";
 import { Button, ConfirmTray, EmptyState, ModalScreen, Note, Skeleton, haptics, radius } from "@/design";
-import { usePurchase, useUpdatePurchase } from "@/features/purchases/queries";
+import { usePurchase, useSetPurchasePhoto, useUpdatePurchase } from "@/features/purchases/queries";
 import { purchaseToFormValues, validatePurchaseForm, type PurchaseFormErrors, type PurchaseFormValues } from "@/features/purchases/schema";
+import type { PickedReceipt } from "@/features/receipts/pick";
 import type { PurchaseRow } from "@/lib/database.types";
 import { describeError, errorMessage } from "@/lib/errors";
 
@@ -49,8 +51,10 @@ function EditPurchaseForm({ purchase }: { purchase: PurchaseRow }) {
   const router = useRouter();
   const navigation = useNavigation();
   const update = useUpdatePurchase();
+  const setPhoto = useSetPurchasePhoto();
   const [initial] = useState<PurchaseFormValues>(() => purchaseToFormValues(purchase));
   const [values, setValues] = useState<PurchaseFormValues>(initial);
+  const [photo, setPhotoFile] = useState<PickedReceipt | null>(null);
   const [errors, setErrors] = useState<PurchaseFormErrors>({});
   const [saveError, setSaveError] = useState<string | null>(null);
   // Set once the changes are saved, so leaving is no longer guarded.
@@ -58,7 +62,8 @@ function EditPurchaseForm({ purchase }: { purchase: PurchaseRow }) {
   // Leaving with unsaved changes asks first; this holds the leave to resume.
   const [pendingLeave, setPendingLeave] = useState<NavigationAction | null>(null);
 
-  const dirty = JSON.stringify(values) !== JSON.stringify(initial);
+  const changed = JSON.stringify(values) !== JSON.stringify(initial);
+  const dirty = changed || photo !== null;
 
   usePreventRemove(dirty && !saved, ({ data }) => setPendingLeave(data.action));
 
@@ -79,7 +84,9 @@ function EditPurchaseForm({ purchase }: { purchase: PurchaseRow }) {
     // Offline this resolves straight away: the change is applied on the
     // phone and syncs when the connection is back.
     try {
-      await update.mutateAsync({ purchase, values: result.data });
+      if (changed) await update.mutateAsync({ purchase, values: result.data });
+      // Queued after the edit, so it lands on the edited row.
+      if (photo) await setPhoto.mutateAsync({ purchaseId: purchase.id, file: photo });
     } catch (cause) {
       haptics.error();
       setSaveError(errorMessage(cause, "Couldn't save your changes."));
@@ -92,11 +99,16 @@ function EditPurchaseForm({ purchase }: { purchase: PurchaseRow }) {
   return (
     <>
       <ModalScreen title={TITLE} onClose={() => router.back()}>
-        <PurchaseFormFields values={values} onChange={setValues} errors={errors} />
+        <PurchaseFormFields
+          values={values}
+          onChange={setValues}
+          errors={errors}
+          photo={<PhotoField purchase={{ ...purchase, category: values.category ?? null }} picked={photo} onPicked={setPhotoFile} />}
+        />
 
         <View style={styles.save}>
           {saveError ? <Note tone="danger">{saveError}</Note> : null}
-          <Button title="Save changes" onPress={handleSave} busy={update.isPending} />
+          <Button title="Save changes" onPress={handleSave} busy={update.isPending || setPhoto.isPending} />
         </View>
       </ModalScreen>
 

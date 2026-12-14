@@ -20,7 +20,16 @@ function clamp(value: number, min: number, max: number) {
  * letting go eases back inside the image's edges, and zooming out past 1x
  * springs home.
  */
-export function ZoomableImage({ uri, accessibilityLabel }: { uri: string; accessibilityLabel: string }) {
+export function ZoomableImage({
+  uri,
+  cacheKey,
+  accessibilityLabel,
+}: {
+  uri: string;
+  /** A key that outlives the URL (a storage path), so a picture already drawn elsewhere shows at once. */
+  cacheKey?: string;
+  accessibilityLabel: string;
+}) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
@@ -109,7 +118,7 @@ export function ZoomableImage({ uri, accessibilityLabel }: { uri: string; access
         accessibilityLabel={accessibilityLabel}
         accessibilityHint="Pinch or double-tap to zoom.">
         <Animated.View style={[styles.fill, style]}>
-          <Image source={{ uri }} style={styles.fill} contentFit="contain" transition={200} />
+          <Image source={{ uri, cacheKey }} style={styles.fill} contentFit="contain" transition={200} />
         </Animated.View>
       </View>
     </GestureDetector>

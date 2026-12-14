@@ -3,15 +3,17 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ClaimsSection } from '@/components/claims-section';
+import { PhotoMenu } from '@/components/photo-menu';
+import { ProductPhoto } from '@/components/purchases/product-photo';
 import { WarrantyCard } from '@/components/purchases/warranty-card';
 import { ReceiptGallery } from '@/components/receipt-gallery';
 import { ReceiptSourceTray } from '@/components/receipt-source-tray';
 import { PurchaseSyncNote } from '@/components/sync-notes';
-import { CategoryTile } from '@/components/warranty/category-tile';
-import { statusTone } from '@/components/warranty/status';
 import {
   ConfirmTray,
   EmptyState,
+  type MenuAnchor,
+  Note,
   Page,
   ROW_ICON_INSET,
   Row,
@@ -26,8 +28,8 @@ import {
 } from '@/design';
 import { useClaims } from '@/features/claims/queries';
 import { formatDate, formatMoney } from '@/features/purchases/format';
-import { useAttachReceipt, useDeletePurchase, usePendingReceipts, usePurchase } from '@/features/purchases/queries';
-import { getWarrantyInfo } from '@/features/purchases/warranty';
+import { useAttachReceipt, useDeletePurchase, usePendingReceipts, usePurchase, useSetPurchasePhoto } from '@/features/purchases/queries';
+import type { PickedReceipt } from '@/features/receipts/pick';
 import { useDeleteReceipt, useReceipts } from '@/features/receipts/queries';
 import type { ReceiptRow } from '@/lib/database.types';
 import { describeError, errorMessage } from '@/lib/errors';
@@ -42,8 +44,11 @@ export default function PurchaseDetailScreen() {
   const { data: claims } = useClaims(id);
   const upload = useAttachReceipt();
   const removeReceipt = useDeleteReceipt(id);
+  const setPhoto = useSetPurchasePhoto();
 
   const [sourceOpen, setSourceOpen] = useState(false);
+  const [photoMenu, setPhotoMenu] = useState<MenuAnchor | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [receiptError, setReceiptError] = useState<string | null>(null);
   const [receiptToDelete, setReceiptToDelete] = useState<ReceiptRow | null>(null);
   const [receiptDeleteError, setReceiptDeleteError] = useState<string | null>(null);
@@ -80,7 +85,6 @@ export default function PurchaseDetailScreen() {
     );
   }
 
-  const info = getWarrantyInfo(purchase);
   const meta = [purchase.brand, purchase.category].filter(Boolean).join(' · ');
   const receiptCount = receipts?.length ?? 0;
   const claimCount = claims?.length ?? 0;
@@ -107,6 +111,21 @@ export default function PurchaseDetailScreen() {
         setDeleteError(errorMessage(cause, "Couldn't delete the purchase."));
       },
     });
+  }
+
+  function savePhoto(file: PickedReceipt) {
+    if (!purchase) return;
+    setPhotoError(null);
+    setPhoto.mutate(
+      { purchaseId: purchase.id, file },
+      {
+        onSuccess: () => haptics.success(),
+        onError: (cause) => {
+          haptics.error();
+          setPhotoError(errorMessage(cause, "Couldn't save the photo."));
+        },
+      }
+    );
   }
 
   function deleteReceipt() {
@@ -139,7 +158,15 @@ export default function PurchaseDetailScreen() {
           />
         }>
         <View style={styles.hero}>
-          <CategoryTile category={purchase.category} size={56} onWell={false} status={statusTone(info.status)} tappable />
+          <ProductPhoto
+            purchase={purchase}
+            busy={setPhoto.isPending}
+            onOpen={() => router.push({ pathname: '/photo/[id]', params: { id: purchase.id } })}
+            onAdd={(anchor) => {
+              setPhotoError(null);
+              setPhotoMenu(anchor);
+            }}
+          />
           <View style={styles.heroText}>
             <Txt variant="largeTitle" selectable accessibilityRole="header">
               {purchase.product_name}
@@ -152,6 +179,7 @@ export default function PurchaseDetailScreen() {
           </View>
         </View>
 
+        {photoError ? <Note tone="danger">{photoError}</Note> : null}
         <PurchaseSyncNote purchaseId={purchase.id} onDiscardedPurchase={back} />
 
         <WarrantyCard purchase={purchase} />
@@ -226,6 +254,7 @@ export default function PurchaseDetailScreen() {
           )
         }
       />
+      <PhotoMenu anchor={photoMenu} onClose={() => setPhotoMenu(null)} onPicked={savePhoto} onError={setPhotoError} />
       <ConfirmTray
         visible={receiptToDelete !== null}
         onClose={() => setReceiptToDelete(null)}

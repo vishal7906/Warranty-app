@@ -31,6 +31,13 @@ export async function listAllClaims(): Promise<ClaimRow[]> {
   return data ?? [];
 }
 
+/** The purchases with a claim still being worked on (open or in progress), as ids. */
+export async function listOpenClaimOwners(): Promise<string[]> {
+  const { data, error } = await supabase.from('claims').select('purchase_id').in('status', ['open', 'in_progress']);
+  if (error) throw error;
+  return (data ?? []).map((row) => row.purchase_id);
+}
+
 export async function getClaim(id: string): Promise<ClaimRow> {
   const { data, error } = await supabase.from('claims').select('*').eq('id', id).single();
   if (error) throw error;

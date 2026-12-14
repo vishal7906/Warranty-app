@@ -2,6 +2,8 @@ import { supabase } from '@/lib/supabase';
 import type { PurchaseRow } from '@/lib/database.types';
 import type { PurchaseFormOutput } from '@/features/purchases/schema';
 import { computeReturnBy, computeWarrantyEnd } from '@/features/purchases/warranty';
+import { removePhoto, uploadPhoto } from '@/features/photos/api';
+import type { PickedReceipt } from '@/features/receipts/pick';
 import { removeReceiptFiles } from '@/features/receipts/api';
 
 /**
@@ -74,7 +76,30 @@ export async function deletePurchase(id: string): Promise<void> {
   // are outside Postgres, so they have to go first or they are orphaned with
   // nothing left pointing at their paths.
   await removeReceiptFiles(id);
+  const { data: photo } = await supabase.from('purchases').select('image_path').eq('id', id).maybeSingle();
+  await removePhoto(photo?.image_path);
 
   const { error } = await supabase.from('purchases').delete().eq('id', id).abortSignal(AbortSignal.timeout(WRITE_TIMEOUT_MS));
   if (error) throw error;
+}
+
+/**
+ * Sets, replaces or (with `null`) removes the product's photo. A new file is
+ * stored before the row points at it, and the old one is removed only once
+ * nothing does, so a failure never leaves the purchase showing a missing
+ * picture.
+ */
+export async function setPurchasePhoto(purchaseId: string, userId: string, file: PickedReceipt | null): Promise<PurchaseRow> {
+  // The server's current photo, which may be newer than any cached copy.
+  const current = await supabase.from('purchases').select('image_path').eq('id', purchaseId).single();
+  if (current.error) throw current.error;
+
+  const path = file ? await uploadPhoto(`${userId}/${purchaseId}`, 'photo', file) : null;
+  const { data, error } = await supabase.from('purchases').update({ image_path: path }).eq('id', purchaseId).select().single();
+  if (error) {
+    await removePhoto(path);
+    throw error;
+  }
+  if (current.data.image_path !== path) await removePhoto(current.data.image_path);
+  return data;
 }

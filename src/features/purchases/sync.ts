@@ -2,7 +2,7 @@ import { onlineManager, useQueryClient, type QueryClient } from '@tanstack/react
 import { useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
-import { createPurchase, deletePurchase, updatePurchase } from '@/features/purchases/api';
+import { createPurchase, deletePurchase, setPurchasePhoto, updatePurchase } from '@/features/purchases/api';
 import { purchaseKeys } from '@/features/purchases/keys';
 import { discard, markFailed, nextChange, storedReceipt, useOutbox, type Change } from '@/features/purchases/outbox';
 import { uploadReceipt } from '@/features/receipts/api';
@@ -72,8 +72,12 @@ async function send(client: QueryClient, change: Change) {
       client.setQueryData<PurchaseRow[]>(purchaseKeys.list(), (rows) => rows?.filter((r) => r.id !== change.purchaseId));
       return;
     case 'attach':
-      await uploadReceipt(change.purchaseId, storedReceipt(change), { key: change.key });
+      await uploadReceipt(change.purchaseId, storedReceipt(change.file), { key: change.key });
       void client.invalidateQueries({ queryKey: receiptKeys.list(change.purchaseId) });
+      void client.invalidateQueries({ queryKey: receiptKeys.owners() });
+      return;
+    case 'photo':
+      putRow(client, await setPurchasePhoto(change.purchaseId, change.userId, change.file && storedReceipt(change.file)));
       return;
   }
 }

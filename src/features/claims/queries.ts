@@ -4,6 +4,7 @@ import {
   createClaim,
   deleteClaim,
   getClaim,
+  listOpenClaimOwners,
   listClaims,
   updateClaim,
 } from '@/features/claims/api';
@@ -13,7 +14,14 @@ export const claimKeys = {
   all: ['claims'] as const,
   list: (purchaseId: string) => [...claimKeys.all, 'list', purchaseId] as const,
   detail: (id: string) => [...claimKeys.all, 'detail', id] as const,
+  /** Which purchases have a claim still open; under `all`, so every claim change refreshes it. */
+  openOwners: () => [...claimKeys.all, 'open-owners'] as const,
 };
+
+/** The ids of purchases with a claim open or in progress. */
+export function useOpenClaimOwners() {
+  return useQuery({ queryKey: claimKeys.openOwners(), queryFn: listOpenClaimOwners });
+}
 
 export function useClaims(purchaseId: string) {
   return useQuery({

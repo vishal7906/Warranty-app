@@ -21,6 +21,8 @@ alter table public.profiles add column if not exists notifications_enabled boole
 alter table public.profiles add column if not exists reminder_days integer[] not null default '{30,7,1,0}';
 alter table public.profiles add column if not exists reminder_hour smallint not null default 9
   check (reminder_hour between 0 and 23);
+-- Profile picture: a path in the `receipts` bucket, `<user_id>/avatar-<n>.<ext>`.
+alter table public.profiles add column if not exists avatar_path text;
 
 -- Mirror new auth users into profiles so the app has a place for app-level
 -- user data without touching the auth schema.
@@ -278,8 +280,14 @@ drop policy if exists "own claims" on public.claims;
 create policy "own claims" on public.claims
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
+-- Product photo: a path in the `receipts` bucket,
+-- `<user_id>/<purchase_id>/photo-<n>.<ext>`, beside the purchase's receipts.
+alter table public.purchases add column if not exists image_path text;
+
 -- ----------------------------------------------------------------- storage --
--- Private bucket for receipt images and PDF invoices (used from V2 onward).
+-- Private bucket for receipt images and PDF invoices, product photos and
+-- profile pictures. Everything sits under the owner's id, which is what the
+-- policy below checks.
 insert into storage.buckets (id, name, public)
 values ('receipts', 'receipts', false)
 on conflict (id) do nothing;

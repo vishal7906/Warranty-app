@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { Avatar, PressScale, RoundButton, Txt } from '@/design';
+import { useAvatarImage } from '@/features/profile/queries';
 
 function greeting(now = new Date()): string {
   const hour = now.getHours();
@@ -22,6 +23,7 @@ export function HomeHeader({
   onProfile: () => void;
   onBell: () => void;
 }) {
+  const avatarImage = useAvatarImage();
   return (
     <View style={styles.root}>
       <PressScale
@@ -30,7 +32,7 @@ export function HomeHeader({
         accessibilityRole="button"
         accessibilityLabel={`${greeting()}, ${name}. Profile`}
         style={styles.who}>
-        <Avatar name={name} size={44} />
+        <Avatar name={name} size={44} image={avatarImage} />
         <View style={styles.text}>
           <Txt variant="footnote" tone="ink2" numberOfLines={1}>
             {greeting()}

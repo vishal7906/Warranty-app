@@ -8,7 +8,9 @@ import {
   discard,
   enqueue,
   keepReceipt,
+  isRow,
   pendingByPurchase,
+  pendingPhotoUri,
   useOutbox,
   type AttachChange,
   type Change,
@@ -112,7 +114,7 @@ export function usePurchase(id: string) {
   const client = useQueryClient();
   const userId = useUserId();
   const change = useOutbox((state) =>
-    state.changes.findLast((c): c is RowChange => c.purchaseId === id && c.userId === userId && c.op !== 'attach')
+    state.changes.findLast((c): c is RowChange => c.purchaseId === id && c.userId === userId && isRow(c))
   );
   const query = useQuery({
     queryKey: purchaseKeys.detail(id),
@@ -142,7 +144,7 @@ export function useCreatePurchase() {
       const owner = requireUser(userId);
       const now = new Date().toISOString();
       const id = uuid();
-      const row: PurchaseRow = { ...purchaseFields(values), id, user_id: owner, created_at: now, updated_at: now };
+      const row: PurchaseRow = { ...purchaseFields(values), image_path: null, id, user_id: owner, created_at: now, updated_at: now };
       const { key, fresh } = enqueue({ op: 'create', key: uuid(), userId: owner, purchaseId: id, queuedAt: now, values, row });
       return { id, status: await confirm(client, key, fresh) };
     },
@@ -192,4 +194,30 @@ export function useAttachReceipt() {
       return confirm(client, queued.key, queued.fresh, UPLOAD_WAIT_MS);
     },
   });
+}
+
+/**
+ * Sets or replaces a purchase's photo. Like a receipt, the file is kept on
+ * the phone first and uploads after its purchase and earlier edits have
+ * synced, so it works offline and on a purchase that was just made.
+ */
+export function useSetPurchasePhoto() {
+  const client = useQueryClient();
+  const userId = useUserId();
+  return useMutation({
+    /** `file: null` removes the photo. */
+    mutationFn: async ({ purchaseId, file }: { purchaseId: string; file: PickedReceipt | null }): Promise<SaveStatus> => {
+      const owner = requireUser(userId);
+      const key = uuid();
+      const stored = file ? await keepReceipt(file, key) : null;
+      const change: Change = { op: 'photo', key, userId: owner, purchaseId, queuedAt: new Date().toISOString(), file: stored };
+      const queued = enqueue(change);
+      return confirm(client, queued.key, queued.fresh, UPLOAD_WAIT_MS);
+    },
+  });
+}
+
+/** A photo change for this purchase that hasn't synced yet, as `pendingPhotoUri` describes it. */
+export function usePendingPhoto(purchaseId: string | undefined): string | null | undefined {
+  return useOutbox((state) => (purchaseId ? pendingPhotoUri(state.changes, purchaseId) : undefined));
 }

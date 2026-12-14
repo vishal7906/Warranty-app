@@ -3,19 +3,8 @@ import { type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ScanMark } from '@/components/scan-mark';
-import {
-  FloatingBack,
-  FormScroll,
-  GUTTER,
-  ScreenEdge,
-  TOP_BAR,
-  TextLink,
-  Txt,
-  duration,
-  ease,
-  usePalette,
-} from '@/design';
+import { ReceiptMark } from '@/components/receipt-mark';
+import { FloatingBack, FormScroll, GUTTER, ScreenEdge, TOP_BAR, TextLink, Txt, duration, ease, usePalette } from '@/design';
 
 // The footer glides with the form when an error or a notice opens above it.
 const glide = LinearTransition.duration(duration.swap).easing(ease.out);
@@ -79,24 +68,11 @@ export function AuthScreen({
   );
 }
 
-/** The app's mark as the app icon shows it: a receipt being scanned, on the brand gradient. */
+/** The app's icon: a folder with a receipt rising out of its pocket, inside scan brackets. */
 export function AppMark({ size, style }: { size: number; style?: StyleProp<ViewStyle> }) {
-  const p = usePalette();
   return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[
-        styles.appMark,
-        {
-          width: size,
-          height: size,
-          borderRadius: size * 0.28,
-          experimental_backgroundImage: `linear-gradient(180deg, ${p.solidTop}, ${p.solidBottom})`,
-        },
-        style,
-      ]}>
-      <ScanMark size={size} />
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[{ width: size, height: size }, style]}>
+      <ReceiptMark size={size} />
     </View>
   );
 }
@@ -147,12 +123,6 @@ const styles = StyleSheet.create({
   },
   footer: {
     marginTop: 28,
-  },
-  appMark: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderCurve: 'continuous',
-    overflow: 'hidden',
   },
   divider: {
     flexDirection: 'row',

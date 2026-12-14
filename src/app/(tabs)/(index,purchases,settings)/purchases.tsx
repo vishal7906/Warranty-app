@@ -1,14 +1,14 @@
-import { useRouter, useScrollToTop } from "expo-router";
+import { useRoute, useRouter, useScrollToTop } from "expo-router";
+import { useNavigationState } from "expo-router/react-navigation";
 import { useMemo, useRef, useState } from "react";
 import { RefreshControl, ScrollView, SectionList, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CategoryTray } from "@/components/category-tray";
-import { LIST_ROW_INSET, PurchaseListRow } from "@/components/purchases/purchase-list-row";
+import { PurchaseListRow } from "@/components/purchases/purchase-list-row";
 import { SortTray } from "@/components/purchases/sort-tray";
 import { OutboxNote } from "@/components/sync-notes";
 import { CategoryGlyph } from "@/components/warranty/category-tile";
-import { statusTone, toneColors } from "@/components/warranty/status";
 import {
   Chip,
   ConfirmTray,
@@ -41,8 +41,8 @@ type Section = { status: WarrantyStatus | null; data: PurchaseRow[] };
 
 const STATUS_LABEL: Record<WarrantyStatus, string> = {
   expiring: "Ending soon",
-  upcoming: "Upcoming",
-  active: "Active",
+  upcoming: "Next few months",
+  active: "Covered",
   expired: "Expired",
   none: "No warranty",
 };
@@ -74,8 +74,13 @@ export default function PurchasesScreen() {
 
   const list = useRef<SectionList<PurchaseRow, Section>>(null);
   useScrollToTop(list);
-  // Pushed from another tab's stack rather than shown as the tab itself.
-  const pushed = router.canDismiss();
+  // Pushed onto another screen rather than shown as its stack's first screen,
+  // as the Purchases tab is. (`router.canDismiss()` also counts stacks
+  // outside the tab, so it showed a back button on the tab itself.)
+  const route = useRoute();
+  const pushed = useNavigationState((state) => state.routes[0]?.key !== route.key);
+  // Selected filters are plain ink: the list's colour is kept for deadlines.
+  const selectedTint = { ink: p.bg, fill: p.ink };
 
   const total = data?.length ?? 0;
 
@@ -131,7 +136,7 @@ export default function PurchasesScreen() {
             Purchases
           </Txt>
           <Txt variant="body" tone="ink2">
-            {total === 0 ? "Nothing added yet" : isFiltered ? `${shown} of ${total} shown` : `${total} purchase${total === 1 ? "" : "s"}`}
+            {total === 0 ? (isLoading ? " " : "Nothing added yet") : isFiltered ? `${shown} of ${total} shown` : `${total} purchase${total === 1 ? "" : "s"}`}
           </Txt>
         </View>
         {total > 0 ? (
@@ -153,18 +158,18 @@ export default function PurchasesScreen() {
                 label={category}
                 icon={<CategoryGlyph category={category} size={18} playKey={category} playOnMount />}
                 selected
+                tint={selectedTint}
                 onPress={() => setCategory(null)}
                 onClear={() => setCategory(null)}
               />
             ) : null}
-            <Chip label="All" count={base.length} selected={status === "all"} onPress={() => setStatus("all")} />
+            <Chip label="All" count={base.length} selected={status === "all"} tint={selectedTint} onPress={() => setStatus("all")} />
             {WARRANTY_SECTION_ORDER.filter((s) => counts[s] > 0 || status === s).map((s) => (
               <Chip
                 key={s}
                 label={STATUS_LABEL[s]}
                 count={counts[s]}
-                dot={toneColors(p, statusTone(s)).solid}
-                tint={{ ink: toneColors(p, statusTone(s)).text, fill: toneColors(p, statusTone(s)).fill }}
+                tint={selectedTint}
                 selected={status === s}
                 onPress={() => {
                   haptics.selection();
@@ -296,14 +301,11 @@ export default function PurchasesScreen() {
 }
 
 function StatusHeader({ section }: { section: Section }) {
-  const p = usePalette();
   if (!section.status) return <View style={styles.sectionGap} />;
-  // Headed in the state's own colour, so the groups read apart at a glance.
-  const colors = toneColors(p, statusTone(section.status));
+  // Quiet grey, like every heading: the countdown column carries the state.
   return (
     <View style={styles.sectionHeader} accessibilityRole="header">
-      <View style={[styles.dot, { backgroundColor: colors.solid }]} />
-      <Txt variant="section" style={{ color: colors.text }}>
+      <Txt variant="section" tone="ink2">
         {STATUS_LABEL[section.status]}
       </Txt>
       <Txt variant="section" tone="ink3" style={styles.count}>
@@ -320,12 +322,12 @@ function ListSkeleton() {
     <SkeletonGroup style={[styles.skeleton, { backgroundColor: p.well }]}>
       {[0, 1, 2, 3, 4].map((i) => (
         <View key={i} style={styles.skeletonRow}>
-          <Skeleton width={44} height={44} radius={radius.tile} color={p.tile} />
+          <Skeleton width={40} height={40} radius={radius.tile} color={p.tile} />
           <View style={styles.skeletonText}>
             <Skeleton width="55%" height={13} />
             <Skeleton width="75%" height={11} />
           </View>
-          <Skeleton width={56} height={13} />
+          <Skeleton width={36} height={13} />
         </View>
       ))}
     </SkeletonGroup>
@@ -373,16 +375,11 @@ const styles = StyleSheet.create({
   sectionGap: {
     height: 12,
   },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
   count: {
     fontVariant: ["tabular-nums"],
   },
   skeleton: {
-    marginTop: 12,
+    marginTop: 20,
     borderRadius: radius.card,
     borderCurve: "continuous",
     paddingVertical: 4,
@@ -393,7 +390,6 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    paddingLeft: LIST_ROW_INSET - 44 - 12,
   },
   skeletonText: {
     flex: 1,

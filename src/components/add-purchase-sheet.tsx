@@ -4,11 +4,12 @@ import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 
 import { ExtractionSummary } from "@/components/extraction-summary";
 import { PendingReceiptPreview } from "@/components/pending-receipt-preview";
+import { PhotoField } from "@/components/purchases/photo-field";
 import { PurchaseFormFields } from "@/components/purchase-form-fields";
 import { ReceiptScanning } from "@/components/receipt-scanning";
 import { Button, FormScroll, Icon, type IconName, Note, Row, Section, Tray, TrayHeader, Txt, duration, haptics, radius, rowInset, usePalette } from "@/design";
 import { useProfile } from "@/features/profile/queries";
-import { useAttachReceipt, useCreatePurchase, type SaveStatus } from "@/features/purchases/queries";
+import { useAttachReceipt, useCreatePurchase, useSetPurchasePhoto, type SaveStatus } from "@/features/purchases/queries";
 import { emptyPurchaseForm, validatePurchaseForm, type PurchaseFormErrors, type PurchaseFormValues } from "@/features/purchases/schema";
 import { toISODate } from "@/features/purchases/warranty";
 import type { ExtractionField } from "@/features/receipts/extract";
@@ -170,6 +171,7 @@ function FormStep({
 }) {
   const create = useCreatePurchase();
   const attach = useAttachReceipt();
+  const setPhoto = useSetPurchasePhoto();
   const { data: profile } = useProfile();
   const extraction = outcome?.status === "extracted" ? outcome.extraction : null;
 
@@ -180,7 +182,8 @@ function FormStep({
   const [errors, setErrors] = useState<PurchaseFormErrors>({});
   const [phase, setPhase] = useState<"editing" | "saving" | "uploading">("editing");
   const [saveError, setSaveError] = useState<string | null>(null);
-  // The purchase saved but its receipt didn't: the next tap only closes.
+  const [photo, setPhotoFile] = useState<PickedReceipt | null>(null);
+  // The purchase saved but its photo or receipt didn't: the next tap only closes.
   const [savedWithoutReceipt, setSavedWithoutReceipt] = useState(false);
 
   function scannedHint(field: ExtractionField): string | undefined {
@@ -221,7 +224,20 @@ function FormStep({
 
     // The purchase is saved from here on. A failed upload is worth reporting,
     // but must not read as though the whole thing was lost. Offline, the
-    // receipt is kept on the phone and uploads after the purchase syncs.
+    // photo and receipt are kept on the phone and upload after the purchase syncs.
+    if (photo) {
+      if (saved.status === "synced") setBusy("uploading");
+      try {
+        await setPhoto.mutateAsync({ purchaseId: saved.id, file: photo });
+      } catch (cause) {
+        haptics.error();
+        setBusy("editing");
+        setSavedWithoutReceipt(true);
+        setSaveError(errorMessage(cause, "The purchase is saved, but its photo couldn't be added."));
+        return;
+      }
+    }
+
     if (receipt) {
       if (saved.status === "synced") setBusy("uploading");
       try {
@@ -240,13 +256,19 @@ function FormStep({
     onDone();
   }
 
-  const label = savedWithoutReceipt ? "Done" : phase === "uploading" ? "Uploading receipt…" : "Save purchase";
+  const label = savedWithoutReceipt ? "Done" : phase === "uploading" ? (receipt ? "Uploading receipt…" : "Uploading photo…") : "Save purchase";
 
   return (
     <FormScroll keyboardDismissMode="interactive" showsVerticalScrollIndicator={false} style={styles.fill} contentContainerStyle={styles.formContent}>
       {receipt ? <PendingReceiptPreview receipt={receipt} onRemove={onClearReceipt} /> : null}
       <ExtractionSummary outcome={outcome} />
-      <PurchaseFormFields values={values} onChange={setValues} errors={errors} hintFor={scannedHint} />
+      <PurchaseFormFields
+        values={values}
+        onChange={setValues}
+        errors={errors}
+        hintFor={scannedHint}
+        photo={<PhotoField purchase={{ image_path: null, category: values.category ?? null }} picked={photo} onPicked={setPhotoFile} />}
+      />
       <View style={styles.save}>
         <InlineError message={saveError} />
         <Button title={label} onPress={handleSave} busy={phase !== "editing"} haptic="none" />

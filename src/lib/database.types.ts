@@ -22,12 +22,14 @@ export type PurchaseRow = {
   invoice_number: string | null;
   serial_number: string | null;
   notes: string | null;
+  /** The product's photo in the `receipts` bucket; shown instead of the category icon. */
+  image_path: string | null;
   created_at: string;
   updated_at: string;
 };
 
 /** `id` and `created_at` have defaults, but the app sets them for purchases made offline. */
-export type PurchaseInsert = Omit<PurchaseRow, 'id' | 'created_at' | 'updated_at'> & Partial<Pick<PurchaseRow, 'id' | 'created_at'>>;
+export type PurchaseInsert = Omit<PurchaseRow, 'id' | 'created_at' | 'updated_at' | 'image_path'> & Partial<Pick<PurchaseRow, 'id' | 'created_at' | 'image_path'>>;
 export type PurchaseUpdate = Partial<Omit<PurchaseRow, 'id' | 'user_id' | 'created_at'>>;
 
 export type ReceiptRow = {
@@ -67,6 +69,8 @@ export type ProfileRow = {
   reminder_days: number[];
   /** Local hour (0–23) reminders are sent at. */
   reminder_hour: number;
+  /** Profile picture in the `receipts` bucket; initials are shown without one. */
+  avatar_path: string | null;
   created_at: string;
 };
 

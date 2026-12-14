@@ -1,43 +1,40 @@
 import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
-import { RefreshControl } from 'react-native';
+import { RefreshControl, StyleSheet, View } from 'react-native';
 
-import { CoverageCard, type CoverageFilter } from '@/components/home/coverage-card';
-import { EndingSoon } from '@/components/home/ending-soon';
+import { ComingUp } from '@/components/home/coming-up';
+import { CoverageSummary, type CoverageFilter } from '@/components/home/coverage-summary';
 import { HomeHeader } from '@/components/home/home-header';
 import { HomeSkeleton } from '@/components/home/home-skeleton';
-import { RecentPurchases } from '@/components/home/recent-purchases';
+import { NextDeadline } from '@/components/home/next-deadline';
 import { OutboxNote } from '@/components/sync-notes';
-import { EmptyState, Page, usePalette } from '@/design';
+import { EmptyState, Page, Txt, usePalette } from '@/design';
 import { useUnreadCount } from '@/features/notifications/inbox';
 import { useProfile } from '@/features/profile/queries';
-import { usePendingPurchases, usePurchases } from '@/features/purchases/queries';
+import { usePurchases } from '@/features/purchases/queries';
+import { upcomingDeadlines } from '@/features/purchases/deadlines';
 import { summarizeWarranties } from '@/features/purchases/summary';
-import { getWarrantyInfo, selectExpiringSoon } from '@/features/purchases/warranty';
 import { errorMessage } from '@/lib/errors';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useAuth } from '@/providers/auth-provider';
 import { useAddPurchase } from '@/store/add-purchase';
 import { usePurchaseFilter } from '@/store/purchase-filter';
 
-/** Cards in the "Ending soon" row; the rest are one tap away in See all. */
-const ENDING_LIMIT = 6;
-/** Most recently added purchases listed at the bottom. */
-const RECENT_LIMIT = 4;
+/** Deadlines listed after the next one; the rest are one tap away in Purchases. */
+const AGENDA_LIMIT = 8;
 
 export default function WarrantiesScreen() {
   const p = usePalette();
   const router = useRouter();
   const { session } = useAuth();
   const { data, isLoading, isPaused, refetch, error } = usePurchases();
-  const pending = usePendingPurchases();
   const pull = usePullToRefresh(refetch);
   const { data: unreadCount } = useUnreadCount();
   const { data: profile } = useProfile();
   const showAdd = useAddPurchase((s) => s.show);
   const resetFilters = usePurchaseFilter((s) => s.reset);
-  const setStatus = usePurchaseFilter((s) => s.setStatus);
   const setSort = usePurchaseFilter((s) => s.setSort);
+  const setStatus = usePurchaseFilter((s) => s.setStatus);
 
   const name =
     (session?.user.user_metadata?.name as string | undefined)?.trim() || session?.user.email?.split('@')[0] || 'there';
@@ -48,18 +45,15 @@ export default function WarrantiesScreen() {
     () => summarizeWarranties(purchases, profile?.default_currency),
     [purchases, profile?.default_currency]
   );
-  const ending = useMemo(() => selectExpiringSoon(purchases, ENDING_LIMIT), [purchases]);
-  const urgent = ending.some((item) => getWarrantyInfo(item).status === 'expiring');
-  const recent = useMemo(
-    () => [...purchases].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, RECENT_LIMIT),
-    [purchases]
-  );
+  const deadlines = useMemo(() => upcomingDeadlines(purchases), [purchases]);
+  const [next, ...later] = deadlines;
 
-  // Tabs are peers: "see all" switches to the Purchases tab with the filter set.
-  function showPurchases(filter: CoverageFilter | 'ending') {
+  // Tabs are peers: these switch to the Purchases tab, ordered by end date
+  // and, for a count on the summary, filtered to what it counts.
+  function showPurchases(filter: CoverageFilter = 'all') {
     resetFilters();
-    if (filter === 'ending') setSort('expiry');
-    else if (filter !== 'all') setStatus(filter);
+    setSort('expiry');
+    if (filter !== 'all') setStatus(filter);
     router.navigate('/(tabs)/(purchases)/purchases');
   }
 
@@ -85,9 +79,9 @@ export default function WarrantiesScreen() {
   } else if (purchases.length === 0) {
     body = (
       <EmptyState
-        icon="warranty"
-        title="Track your first warranty"
-        message="Add a purchase or scan its receipt, and we'll remind you before its warranty runs out."
+        icon="receipt"
+        title="Keep your first slip"
+        message="Scan a receipt or add a purchase, and we'll remind you before its return window or warranty runs out."
         action={{ label: 'Add a purchase', icon: 'add', onPress: showAdd }}
       />
     );
@@ -95,9 +89,23 @@ export default function WarrantiesScreen() {
     body = (
       <>
         <OutboxNote />
-        <CoverageCard summary={summary} onShow={showPurchases} />
-        <EndingSoon items={ending} urgent={urgent} onOpen={openPurchase} onSeeAll={() => showPurchases('ending')} />
-        <RecentPurchases items={recent} pending={pending} total={purchases.length} onOpen={openPurchase} onSeeAll={() => showPurchases('all')} />
+        <CoverageSummary summary={summary} onShow={showPurchases} />
+        {next ? (
+          <NextDeadline deadline={next} onOpen={openPurchase} />
+        ) : (
+          <View style={[styles.quiet, { backgroundColor: p.well }]}>
+            <Txt variant="bodyStrong">Nothing coming up</Txt>
+            <Txt variant="footnote" tone="ink2">
+              None of your purchases has a return window or warranty still to run.
+            </Txt>
+          </View>
+        )}
+        <ComingUp
+          deadlines={later.slice(0, AGENDA_LIMIT)}
+          more={later.length > AGENDA_LIMIT}
+          onOpen={openPurchase}
+          onSeeAll={() => showPurchases()}
+        />
       </>
     );
   }
@@ -118,3 +126,12 @@ export default function WarrantiesScreen() {
     </Page>
   );
 }
+
+const styles = StyleSheet.create({
+  quiet: {
+    borderRadius: 20,
+    borderCurve: 'continuous',
+    padding: 20,
+    gap: 4,
+  },
+});

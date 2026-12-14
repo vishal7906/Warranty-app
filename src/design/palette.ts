@@ -29,15 +29,6 @@ export type Palette = {
   onSolid: string;
   /** The brand colour, faint: an avatar's ground, a selected chip. */
   accentSoft: string;
-  /** The home screen's hero card: the brand colour deepened, white on it. */
-  heroTop: string;
-  heroBottom: string;
-  /** Secondary text on the hero. */
-  onHero2: string;
-  /** Chips on the hero, at rest and pressed, and a bar's track. */
-  heroFill: string;
-  heroFillPress: string;
-  heroTrack: string;
   ink: string;
   ink2: string;
   ink3: string;
@@ -76,13 +67,6 @@ function build(dark: boolean): Palette {
     solidBottom: darken(0.06, BRAND),
     onSolid: '#FFFFFF',
     accentSoft: rgba(BRAND, dark ? 0.22 : 0.1),
-    // A step darker in dark mode, so it doesn't glare off a black page.
-    heroTop: dark ? '#2F68E6' : '#3D7EFF',
-    heroBottom: dark ? '#173A9C' : '#1C4FD6',
-    onHero2: 'rgba(255, 255, 255, 0.78)',
-    heroFill: 'rgba(255, 255, 255, 0.14)',
-    heroFillPress: 'rgba(255, 255, 255, 0.22)',
-    heroTrack: 'rgba(255, 255, 255, 0.22)',
     ink,
     ink2: tint(dark ? 0.66 : 0.62),
     ink3: tint(dark ? 0.44 : 0.42),

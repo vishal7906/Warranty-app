@@ -40,7 +40,7 @@ export default function WelcomeScreen() {
         <Animated.View entering={arrive(0)} style={styles.hero}>
           <AppMark size={72} />
           <Txt variant="display" accessibilityRole="header" style={styles.center}>
-            Welcome to{'\n'}Warranty Manager
+            Welcome to{'\n'}KeepSlip
           </Txt>
           <Txt variant="body" tone="ink2" style={[styles.center, styles.lede]}>
             Your receipts and warranties, kept safe and on time.

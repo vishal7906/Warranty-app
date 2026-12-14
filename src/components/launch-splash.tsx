@@ -11,82 +11,99 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withDelay,
+  withSequence,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { G, Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import {
-  BEAM_WIDTH,
-  BEAM_Y,
-  FRAME_PATH,
-  FRAME_STROKE,
-  MARK_HALF_HEIGHT,
+  BACK_LAYERS,
+  BRACKET_LAYERS,
+  INK,
   MarkGradients,
-  PAPER,
-  PAPER_PATH,
-  PAPER_STROKE,
+  POCKET_LAYERS,
   PRINTS,
-  type Print,
-  TICK_PATH,
-  TICK_WIDTH,
-  UNREAD,
-  beamOutsidePath,
-  beamPath,
-  glowPath,
+  PRINT_WIDTH,
+  RECEIPT_LAYERS,
+  SCAN_LAYERS,
+  SCAN_LINE,
+  TILE,
+  TILE_PATH,
+  TILE_SHADOW_PATH,
+  layerPaint,
+  layerShape,
   place,
-  sweptPath,
-} from '@/components/scan-mark';
+  printPath,
+  scanBandPath,
+  type Layer,
+  type Print,
+} from '@/components/receipt-mark';
 import { BRAND, ease, font, headingTracking } from '@/design';
 
-const NAME = 'Warranty Manager';
+const NAME = 'KeepSlip';
 /** What the app does for you, in a breath: it keeps track so you don't have to. */
 const TAGLINE = 'Every warranty, remembered.';
 
-/** Points per unit of the mark's 100-unit grid (src/components/scan-mark.tsx). */
-const UNIT = 1.25;
-/** The mark sits this far above the middle, so it and the words under it balance. */
+/** Points per unit of the icon's 100-unit grid (src/components/receipt-mark.tsx). */
+const UNIT = 1.5;
+/** The icon sits this far above the middle, so it and the words under it balance. */
 const LIFT = 46;
-/** How far the mark draws back before the app opens through the receipt. */
+/** How far the icon draws back before the app opens through it. */
 const DIP = 0.88;
-/** A frame far bigger than any screen, so a receipt-shaped hole can be cut in it. */
+/** A frame far bigger than any screen, so a tile-shaped hole can be cut in it. */
 const FRAME_RECT = 'M-4000 -4000H4000V4000H-4000Z';
-/** How much wider the viewfinder starts, before it closes in on the receipt like a camera finding focus. */
-const FOCUS = 0.22;
-/** How far the receipt rises as it arrives. */
-const RISE = 10;
-/** Where the scan line starts: just inside the receipt's top. */
-const SWEEP_FROM = PAPER.top + 4;
-/** The scan line reads a line of print over this distance as it passes it. */
-const READ = 4;
+/** How big the tile is as it starts to grow in. */
+const TILE_FROM = 0.9;
+/** How far above its place the receipt starts its drop. */
+const DROP = 16;
+/** How far past its place the receipt's drop carries it before it settles; the folder gives a little under it. */
+const SINK = 1.6;
+/** Each printed line starts this share of the printing's run after the one before. */
+const PRINT_LAG = 0.35;
+/** How much bigger the scan brackets are as they start closing in on the receipt. */
+const FRAME_FROM = 1.14;
+/** Where the scan line starts its sweep down the receipt: just under its torn top. */
+const SCAN_FROM = -33;
+/** The brackets' middle, which they close in on. */
+const BRACKETS_MIDDLE = -18;
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
+const AnimatedG = Animated.createAnimatedComponent(G);
 
 /**
  * The launch, after the native splash, on the same blue so the handover can't
- * be seen. The viewfinder closes in as the receipt rises into it, then the
- * scan line sweeps down it, turning each line it reads brand blue, and comes
- * to rest where the app icon shows it. The name rises out of a slot word by
- * word, then the tagline. Then the words go and the mark draws back a touch.
- * It plays as soon as it is on screen, whatever the app is still loading; the
- * app opens up through the receipt once that has played and `ready` is true,
- * so nothing is ever cut short or shown half-loaded. Reduce Motion shows the
- * finished screen and fades.
+ * be seen. The app icon grows in, a folder, and a receipt drops into its
+ * pocket, which gives under it; the scan brackets close in on it as it lands,
+ * and a scan line sweeps down it while its lines print. The name rises out of
+ * a slot word by word, then the tagline. Then the words go and the icon draws
+ * back a touch. It plays as soon as it is on screen, whatever the app is
+ * still loading; the app opens up through the icon once that has played and
+ * `ready` is true, so nothing is ever cut short or shown half-loaded. Reduce
+ * Motion shows the finished screen and fades.
  */
 export function LaunchSplash({ ready, onDone }: { ready: boolean; onDone: () => void }) {
   const { width: W, height: H } = useWindowDimensions();
   const centreY = H / 2 - LIFT;
-  // The screen in grid units, with the mark's centre where it sits.
+  // The screen in grid units, with the icon's centre where it sits.
   const viewBox = `${-W / 2 / UNIT} ${-centreY / UNIT} ${W / UNIT} ${H / UNIT}`;
-  // How far the receipt must grow for its narrowest reach from the centre
-  // (sideways, to its edges) to pass the farthest corner of the screen.
-  const through = (Math.hypot(W / 2, Math.max(centreY, H - centreY)) / (PAPER.right * UNIT)) * 1.1;
+  // How far the tile must grow for its narrowest reach from the centre (to
+  // the middle of a side) to pass the farthest corner of the screen.
+  const through = (Math.hypot(W / 2, Math.max(centreY, H - centreY)) / (TILE.half * UNIT)) * 1.1;
 
   const reduceMotion = useReducedMotion();
   const started = useRef(false);
-  const corners = useSharedValue(0);
-  const paper = useSharedValue(0);
+  /** The tile growing in, 0 to 1. */
+  const tile = useSharedValue(0);
+  /** The receipt's offset from its place, in grid units. */
+  const drop = useSharedValue(-DROP);
+  /** The folder's give as the receipt lands, in grid units. */
+  const give = useSharedValue(0);
+  const ink = useSharedValue(0);
+  /** The brackets closing in, 0 to 1. */
+  const frame = useSharedValue(0);
+  /** The scan line's sweep, 0 to 1. */
   const scan = useSharedValue(0);
   const words = useSharedValue(0);
   const line = useSharedValue(0);
@@ -126,22 +143,44 @@ export function LaunchSplash({ ready, onDone }: { ready: boolean; onDone: () => 
 
   function play() {
     if (reduceMotion) {
-      corners.set(1);
-      paper.set(1);
+      tile.set(1);
+      drop.set(0);
+      ink.set(1);
+      frame.set(1);
       scan.set(1);
       words.set(1);
       line.set(1);
       timers.current.push(setTimeout(() => setIntroDone(true), 900));
       return;
     }
-    corners.set(withTiming(1, { duration: 420, easing: ease.out }));
-    paper.set(withDelay(80, withTiming(1, { duration: 400, easing: ease.out })));
-    scan.set(withDelay(420, withTiming(1, { duration: 720, easing: ease.inOut })));
-    words.set(withDelay(700, withTiming(1, { duration: 600, easing: Easing.linear })));
-    line.set(withDelay(1040, withTiming(1, { duration: 400, easing: ease.out })));
+    // The receipt falls (speeding up, as things do), lands at 680ms, sinks a
+    // touch into the pocket and settles; the folder gives under it.
+    const fall = 380;
+    const landed = 300 + fall;
+    tile.set(withTiming(1, { duration: 440, easing: ease.out }));
+    drop.set(
+      withDelay(
+        300,
+        withSequence(
+          withTiming(SINK, { duration: fall, easing: Easing.in(Easing.quad) }),
+          withTiming(0, { duration: 280, easing: ease.out })
+        )
+      )
+    );
+    give.set(
+      withDelay(
+        landed - 20,
+        withSequence(withTiming(SINK * 0.5, { duration: 90, easing: ease.out }), withTiming(0, { duration: 320, easing: ease.inOut }))
+      )
+    );
+    frame.set(withDelay(landed - 60, withTiming(1, { duration: 340, easing: ease.out })));
+    scan.set(withDelay(landed + 80, withTiming(1, { duration: 640, easing: ease.inOut })));
+    ink.set(withDelay(landed + 120, withTiming(1, { duration: 520, easing: ease.inOut })));
+    words.set(withDelay(landed + 180, withTiming(1, { duration: 600, easing: Easing.linear })));
+    line.set(withDelay(landed + 520, withTiming(1, { duration: 400, easing: ease.out })));
     dip.set(
       withDelay(
-        1950,
+        landed + 1400,
         withTiming(1, { duration: 220, easing: ease.inOut }, (finished) => {
           'worklet';
           if (finished) scheduleOnRN(setIntroDone, true);
@@ -150,7 +189,7 @@ export function LaunchSplash({ ready, onDone }: { ready: boolean; onDone: () => 
     );
   }
 
-  // Open onto the app: the receipt grows until the app shows through it. If
+  // Open onto the app: the tile grows until the app shows through it. If
   // the app only just became ready, give its first screen a moment to draw so
   // the hole never shows an empty page.
   useEffect(() => {
@@ -171,60 +210,33 @@ export function LaunchSplash({ ready, onDone }: { ready: boolean; onDone: () => 
 
   // Growing by the same factor each frame reads as a steady push forward.
   const scale = useDerivedValue(() => (1 - (1 - DIP) * dip.get()) * (through / DIP) ** zoom.get());
-  // Once it starts opening, the mark goes, so the app shows through the hole.
-  const shown = useDerivedValue(() => interpolate(zoom.get(), [0, 0.3], [1, 0], 'clamp'));
-  const rise = useDerivedValue(() => (1 - paper.get()) * RISE);
-  const beamY = useDerivedValue(() => SWEEP_FROM + (BEAM_Y - SWEEP_FROM) * scan.get());
-  // The scan line comes on as it starts to move.
-  const beamOn = useDerivedValue(() => interpolate(scan.get(), [0, 0.08], [0, 1], 'clamp') * shown.get());
+  // The icon, growing in as it arrives.
+  const size = useDerivedValue(() => scale.get() * (TILE_FROM + (1 - TILE_FROM) * tile.get()));
+  // Once it starts opening, the icon goes, so the app shows through the hole.
+  const markProps = useAnimatedProps(() => ({ opacity: interpolate(zoom.get(), [0, 0.3], [1, 0], 'clamp') }));
+  const tileOn = useDerivedValue(() => interpolate(tile.get(), [0, 0.5], [0, 1], 'clamp'));
+  // The receipt rides down with the folder as it gives.
+  const receiptY = useDerivedValue(() => drop.get() + give.get());
+  const receiptOn = useDerivedValue(() => Math.min(tileOn.get(), interpolate(drop.get(), [-DROP, -DROP * 0.5], [0, 1], 'clamp')));
 
   const rootStyle = useAnimatedStyle(() => ({ opacity: 1 - fade.get() }));
-  // Solid until the receipt opens: before then the hole would show the app.
+  // Solid until the icon opens: before then the hole would show the app.
   const backdropStyle = useAnimatedStyle(() => ({ opacity: zoom.get() > 0 ? 0 : 1 }));
-  // The words go as the mark draws back.
+  // The words go as the icon draws back.
   const wordsStyle = useAnimatedStyle(() => ({ opacity: 1 - dip.get() }));
   const lineStyle = useAnimatedStyle(() => ({
     opacity: line.get(),
     transform: [{ translateY: (1 - line.get()) * 8 }],
   }));
 
-  const holeProps = useAnimatedProps(() => ({ d: FRAME_RECT + place(PAPER_PATH, scale.get()) }));
-  const frameProps = useAnimatedProps(() => ({
-    d: place(FRAME_PATH, scale.get() * (1 + FOCUS * (1 - corners.get()))),
-    strokeWidth: FRAME_STROKE * scale.get(),
-    strokeOpacity: corners.get() * shown.get(),
-  }));
-  const beamOutsideProps = useAnimatedProps(() => ({
-    d: beamOutsidePath(beamY.get(), scale.get(), rise.get()),
-    strokeWidth: BEAM_WIDTH * scale.get(),
-    strokeOpacity: beamOn.get(),
-  }));
-  const paperProps = useAnimatedProps(() => ({
-    d: place(PAPER_PATH, scale.get(), rise.get()),
-    strokeWidth: PAPER_STROKE * scale.get(),
-    fillOpacity: paper.get() * shown.get(),
-    strokeOpacity: paper.get() * shown.get(),
-  }));
-  const sweptProps = useAnimatedProps(() => ({
-    d: sweptPath(beamY.get(), scale.get(), rise.get()),
-    fillOpacity: beamOn.get(),
-  }));
-  const tickProps = useAnimatedProps(() => ({
-    d: place(TICK_PATH, scale.get(), rise.get()),
-    strokeWidth: TICK_WIDTH * scale.get(),
-    strokeOpacity: paper.get() * shown.get(),
-  }));
-  const glowProps = useAnimatedProps(() => ({
-    d: glowPath(beamY.get(), scale.get(), rise.get()),
-    fillOpacity: beamOn.get(),
-  }));
-  const beamProps = useAnimatedProps(() => ({
-    d: beamPath(beamY.get(), scale.get(), rise.get()),
-    strokeWidth: BEAM_WIDTH * scale.get(),
-    strokeOpacity: beamOn.get(),
+  const holeProps = useAnimatedProps(() => ({ d: FRAME_RECT + place(TILE_PATH, scale.get()) }));
+  const shadowProps = useAnimatedProps(() => ({
+    d: place(TILE_SHADOW_PATH, size.get(), give.get()),
+    fillOpacity: tileOn.get(),
   }));
 
-  const markBottom = centreY + MARK_HALF_HEIGHT * UNIT;
+  // Below the icon and its shadow.
+  const markBottom = centreY + (TILE.half + 8) * UNIT;
 
   return (
     <Animated.View
@@ -238,18 +250,29 @@ export function LaunchSplash({ ready, onDone }: { ready: boolean; onDone: () => 
       <Svg style={StyleSheet.absoluteFill} viewBox={viewBox}>
         <MarkGradients id="launch" />
         <AnimatedPath fill={BRAND} fillRule="evenodd" animatedProps={holeProps} />
-        <AnimatedPath fill="none" stroke="#FFFFFF" strokeLinecap="round" strokeLinejoin="round" animatedProps={frameProps} />
-        <AnimatedPath fill="none" stroke="#FFFFFF" strokeLinecap="round" animatedProps={beamOutsideProps} />
-        <AnimatedPath fill="#FFFFFF" stroke="#FFFFFF" strokeLinejoin="round" animatedProps={paperProps} />
-        <AnimatedPath fill="url(#launch-swept)" animatedProps={sweptProps} />
-        {PRINTS.map((print, i) => (
-          <Printed key={i} print={print} scale={scale} rise={rise} beamY={beamY} paper={paper} shown={shown} />
-        ))}
-        <AnimatedPath fill="none" stroke="#FFFFFF" strokeLinecap="round" strokeLinejoin="round" animatedProps={tickProps} />
-        <AnimatedPath fill="url(#launch-glow)" animatedProps={glowProps} />
-        <AnimatedPath fill="none" stroke={BRAND} animatedProps={beamProps} />
+        <AnimatedG animatedProps={markProps}>
+          <AnimatedPath fill="url(#launch-shadow)" animatedProps={shadowProps} />
+          {BACK_LAYERS.map((layer, i) => (
+            <MarkLayer key={`back-${i}`} layer={layer} scale={size} y={give} on={tileOn} />
+          ))}
+          {RECEIPT_LAYERS.map((layer, i) => (
+            <MarkLayer key={`receipt-${i}`} layer={layer} scale={size} y={receiptY} on={receiptOn} />
+          ))}
+          {PRINTS.map((print, i) => (
+            <Printed key={i} print={print} index={i} scale={size} y={receiptY} ink={ink} on={receiptOn} />
+          ))}
+          {POCKET_LAYERS.map((layer, i) => (
+            <MarkLayer key={`pocket-${i}`} layer={layer} scale={size} y={give} on={tileOn} />
+          ))}
+          {BRACKET_LAYERS.map((layer, i) => (
+            <Bracket key={`bracket-${i}`} layer={layer} scale={size} y={give} frame={frame} />
+          ))}
+          {SCAN_LAYERS.map((layer, i) => (
+            <ScanBand key={`scan-${i}`} layer={layer} scale={size} y={give} scan={scan} />
+          ))}
+        </AnimatedG>
       </Svg>
-      <Animated.View style={[styles.words, { top: markBottom + 24 }, wordsStyle]}>
+      <Animated.View style={[styles.words, { top: markBottom + 20 }, wordsStyle]}>
         <View style={styles.name}>
           {NAME.split(' ').map((word, index, all) => (
             <SlotWord key={word} word={word} index={index} count={all.length} progress={words} />
@@ -263,47 +286,86 @@ export function LaunchSplash({ ready, onDone }: { ready: boolean; onDone: () => 
   );
 }
 
-/** A line of print on the receipt: pale, with a brand-blue copy over it that comes in as the scan line reads it. */
+/** One shape of the icon at `scale`, moved down by `y`, shown at `on` of its own opacity. */
+function MarkLayer({ layer, scale, y, on }: { layer: Layer; scale: SharedValue<number>; y: SharedValue<number>; on: SharedValue<number> }) {
+  const props = useAnimatedProps(() => layerShape(layer, scale.get(), y.get(), on.get()));
+  return <AnimatedPath {...layerPaint(layer, 'launch')} animatedProps={props} />;
+}
+
+/** A line on the receipt, printing left to right: the `index`th, off the shared 0–1 `ink`. */
 function Printed({
   print,
+  index,
   scale,
-  rise,
-  beamY,
-  paper,
-  shown,
+  y,
+  ink,
+  on,
 }: {
   print: Print;
+  index: number;
   scale: SharedValue<number>;
-  rise: SharedValue<number>;
-  beamY: SharedValue<number>;
-  paper: SharedValue<number>;
-  shown: SharedValue<number>;
+  y: SharedValue<number>;
+  ink: SharedValue<number>;
+  on: SharedValue<number>;
 }) {
-  const { path, y, width, fill } = print;
-  const paleProps = useAnimatedProps(() => {
-    const opacity = paper.get() * shown.get();
+  const props = useAnimatedProps(() => {
+    const run = 1 / (1 + (PRINTS.length - 1) * PRINT_LAG);
+    const t = Math.min(1, Math.max(0, (ink.get() - index * run * PRINT_LAG) / run));
     return {
-      d: place(path, scale.get(), rise.get()),
-      strokeWidth: width * scale.get(),
-      strokeOpacity: opacity,
-      fillOpacity: opacity,
+      d: printPath(print, t, scale.get(), y.get()),
+      strokeWidth: PRINT_WIDTH * scale.get(),
+      // A round cap would show a dot before the line starts.
+      strokeOpacity: t > 0 ? on.get() : 0,
     };
   });
-  const readProps = useAnimatedProps(() => {
-    const opacity = interpolate(beamY.get(), [y, y + READ], [0, 1], 'clamp') * paper.get() * shown.get();
+  return <AnimatedPath fill="none" stroke={INK} strokeLinecap="round" animatedProps={props} />;
+}
+
+/** One layer of the scan brackets (glow or stroke), closing in from a little larger as `frame` runs 0 to 1. */
+function Bracket({
+  layer,
+  scale,
+  y,
+  frame,
+}: {
+  layer: Layer;
+  scale: SharedValue<number>;
+  y: SharedValue<number>;
+  frame: SharedValue<number>;
+}) {
+  const props = useAnimatedProps(() => {
+    const grow = FRAME_FROM - (FRAME_FROM - 1) * frame.get();
+    // Grown about the brackets' own middle, not the icon's.
+    return layerShape(
+      layer,
+      scale.get() * grow,
+      (y.get() + BRACKETS_MIDDLE * (1 - grow)) / grow,
+      interpolate(frame.get(), [0, 0.5], [0, 1], 'clamp')
+    );
+  });
+  return <AnimatedPath {...layerPaint(layer, 'launch')} animatedProps={props} />;
+}
+
+/** One band of the scan line, sweeping from the receipt's top to where it rests as `scan` runs 0 to 1. */
+function ScanBand({
+  layer,
+  scale,
+  y,
+  scan,
+}: {
+  layer: (typeof SCAN_LAYERS)[number];
+  scale: SharedValue<number>;
+  y: SharedValue<number>;
+  scan: SharedValue<number>;
+}) {
+  const props = useAnimatedProps(() => {
+    const at = SCAN_FROM + (SCAN_LINE.y - SCAN_FROM) * scan.get();
     return {
-      d: place(path, scale.get(), rise.get()),
-      strokeWidth: width * scale.get(),
-      strokeOpacity: opacity,
-      fillOpacity: opacity,
+      d: scanBandPath(at + y.get(), layer.height, scale.get()),
+      fillOpacity: layer.opacity * interpolate(scan.get(), [0, 0.2], [0, 1], 'clamp'),
     };
   });
-  return (
-    <>
-      <AnimatedPath fill={fill ? UNREAD : 'none'} stroke={UNREAD} strokeLinecap="round" strokeLinejoin="round" animatedProps={paleProps} />
-      <AnimatedPath fill={fill ? BRAND : 'none'} stroke={BRAND} strokeLinecap="round" strokeLinejoin="round" animatedProps={readProps} />
-    </>
-  );
+  return <AnimatedPath fill={`url(#launch-${layer.fill})`} animatedProps={props} />;
 }
 
 const NAME_LINE = 36;

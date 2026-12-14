@@ -14,12 +14,15 @@ export function PurchaseFormFields({
   onChange,
   errors,
   hintFor,
+  photo,
 }: {
   values: PurchaseFormValues;
   onChange: Dispatch<SetStateAction<PurchaseFormValues>>;
   errors: PurchaseFormErrors;
   /** Overrides a field's hint, e.g. to flag values read from a scanned receipt. */
   hintFor?: (field: ExtractionField) => string | undefined;
+  /** The product photo field, first in the Item group. */
+  photo?: ReactNode;
 }) {
   function set<K extends keyof PurchaseFormValues>(key: K, value: PurchaseFormValues[K]) {
     onChange((current) => ({ ...current, [key]: value }));
@@ -37,6 +40,7 @@ export function PurchaseFormFields({
   return (
     <>
       <Group title="Item">
+        {photo}
         <Field label="Product" value={values.product_name} onChangeText={(text) => set("product_name", text)} placeholder="Samsung Galaxy S25" hint={hintFor?.("product_name")} error={errors.product_name} />
         <Field label="Brand" value={values.brand ?? ""} onChangeText={(text) => set("brand", text)} placeholder="Samsung" hint={hintFor?.("brand")} />
         <CategoryField value={values.category ?? null} onChange={(category) => set("category", category)} />

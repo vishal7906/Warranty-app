@@ -2,6 +2,7 @@ import { File } from 'expo-file-system';
 
 import { extensionFor, MAX_RECEIPT_BYTES, type PickedReceipt } from '@/features/receipts/pick';
 import type { ReceiptRow } from '@/lib/database.types';
+import { FriendlyError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 
 export const RECEIPTS_BUCKET = 'receipts';
@@ -35,15 +36,15 @@ async function readBytes(file: PickedReceipt): Promise<ArrayBuffer> {
  * what the bucket's RLS policy checks against `auth.uid()`, so it is not
  * cosmetic — changing the layout requires changing `supabase/schema.sql`.
  */
-function buildStoragePath(userId: string, purchaseId: string, file: PickedReceipt): string {
-  const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+function buildStoragePath(userId: string, purchaseId: string, file: PickedReceipt, key?: string): string {
+  const unique = key ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   return `${userId}/${purchaseId}/${unique}.${extensionFor(file)}`;
 }
 
 async function requireUserId(): Promise<string> {
   const { data, error } = await supabase.auth.getUser();
   if (error) throw error;
-  if (!data.user) throw new Error('You need to be signed in to upload a receipt.');
+  if (!data.user) throw new FriendlyError('Sign in again to upload a receipt.', 'auth');
   return data.user.id;
 }
 
@@ -68,25 +69,36 @@ export async function getReceipt(id: string): Promise<ReceiptRow> {
 /**
  * Uploads the file, then records it. If the row insert fails the just-uploaded
  * object is removed, so storage never accumulates files nothing points at.
+ *
+ * With a `key` (a queued upload's id) the storage path is fixed, so sending
+ * it again after a lost reply finds the file and row already there instead
+ * of adding a second copy.
  */
 export async function uploadReceipt(
   purchaseId: string,
-  file: PickedReceipt
+  file: PickedReceipt,
+  options: { key?: string } = {}
 ): Promise<ReceiptRow> {
   const userId = await requireUserId();
   const body = await readBytes(file);
 
   // Pickers do not always report a size, so this is the check that always runs.
   if (body.byteLength > MAX_RECEIPT_BYTES) {
-    throw new Error('That file is larger than 10 MB. Try a smaller scan.');
+    throw new FriendlyError('That file is larger than 10 MB. Try a smaller scan.');
   }
 
-  const path = buildStoragePath(userId, purchaseId, file);
+  const path = buildStoragePath(userId, purchaseId, file, options.key);
+  if (options.key) {
+    const { data: existing } = await supabase.from('receipts').select('*').eq('file_path', path).maybeSingle();
+    if (existing) return existing;
+  }
+
   const { error: uploadError } = await supabase.storage
     .from(RECEIPTS_BUCKET)
     .upload(path, body, { contentType: file.mimeType, upsert: false });
 
-  if (uploadError) throw uploadError;
+  const alreadyStored = Boolean(options.key) && (uploadError as { statusCode?: string } | null)?.statusCode === '409';
+  if (uploadError && !alreadyStored) throw uploadError;
 
   const { data, error } = await supabase
     .from('receipts')

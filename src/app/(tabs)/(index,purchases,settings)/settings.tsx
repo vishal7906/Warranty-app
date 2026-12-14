@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 
+import { unsyncedAtSignOut } from '@/components/sync-notes';
 import { DEFAULT_CATEGORIES } from '@/constants/categories';
 import {
   Avatar,
@@ -27,9 +28,11 @@ import {
 import { useCustomCategories } from '@/features/categories/queries';
 import { exportData, type ExportFormat } from '@/features/export/report';
 import { useProfile } from '@/features/profile/queries';
+import { useOutboxSummary } from '@/features/purchases/queries';
 import { formatHour } from '@/features/profile/reminders';
 import { EXPIRING_SOON_DAYS, UPCOMING_DAYS } from '@/features/purchases/warranty';
 import { PRIVACY_POLICY_URL } from '@/lib/env';
+import { errorMessage, logError } from '@/lib/errors';
 import { useAuth } from '@/providers/auth-provider';
 import { type AppearanceMode, useAppearance } from '@/store/appearance';
 
@@ -52,6 +55,7 @@ export default function SettingsScreen() {
   const { session, signOut, deleteAccount } = useAuth();
   const { data: profile } = useProfile();
   const { data: customCategories } = useCustomCategories();
+  const outbox = useOutboxSummary();
   const appearance = useAppearance((s) => s.mode);
   const setAppearance = useAppearance((s) => s.setMode);
 
@@ -82,7 +86,8 @@ export default function SettingsScreen() {
       await exportData(format, session?.user.email);
     } catch (cause) {
       haptics.error();
-      setError(cause instanceof Error ? cause.message : "Couldn't export your data. Please try again.");
+      logError('export', cause);
+      setError(errorMessage(cause, "Couldn't export your data."));
     } finally {
       setExporting(null);
     }
@@ -95,7 +100,8 @@ export default function SettingsScreen() {
       await signOut();
     } catch (cause) {
       haptics.error();
-      setError(cause instanceof Error ? cause.message : "Couldn't sign out. Please try again.");
+      logError('sign out', cause);
+      setError(errorMessage(cause, "Couldn't sign out."));
     }
   }
 
@@ -108,10 +114,13 @@ export default function SettingsScreen() {
     } catch (cause) {
       haptics.error();
       setDeleting(false);
-      setDeleteError(cause instanceof Error ? cause.message : "Couldn't delete your account. Please try again.");
+      logError('delete account', cause);
+      setDeleteError(errorMessage(cause, "Couldn't delete your account."));
     }
   }
 
+  // Changes still only on this phone, refused ones included: signing out leaves them behind.
+  const unsyncedWarning = unsyncedAtSignOut(outbox.pending + outbox.failed.length);
   const remindersOn = profile?.notifications_enabled ?? false;
   const customCount = customCategories?.length ?? 0;
   const categoriesSummary = customCount
@@ -231,8 +240,8 @@ export default function SettingsScreen() {
         icon="logout"
         destructive
         title="Sign out?"
-        message="Your purchases stay safe in your account. Sign in again to see them on this phone."
-        confirmLabel="Sign out"
+        message={unsyncedWarning ?? 'Your purchases stay safe in your account. Sign in again to see them on this phone.'}
+        confirmLabel={unsyncedWarning ? 'Sign out anyway' : 'Sign out'}
       />
 
       <ConfirmTray

@@ -31,6 +31,7 @@ import {
   useDeleteCategory,
 } from '@/features/categories/queries';
 import type { CategoryRow } from '@/lib/database.types';
+import { errorMessage } from '@/lib/errors';
 
 const TILE = 36;
 const glide = LinearTransition.duration(duration.swap).easing(ease.out);
@@ -60,7 +61,7 @@ export default function CategoriesScreen() {
       onSuccess: () => haptics.success(),
       onError: (cause) => {
         haptics.error();
-        setError(cause instanceof Error ? cause.message : `Couldn't add “${name}”. Please try again.`);
+        setError(errorMessage(cause, `Couldn't add “${name}”.`));
       },
     });
   }
@@ -75,7 +76,7 @@ export default function CategoriesScreen() {
       },
       onError: (cause) => {
         haptics.error();
-        setRemoveError(cause instanceof Error ? cause.message : "Couldn't remove it. Please try again.");
+        setRemoveError(errorMessage(cause, "Couldn't remove it."));
       },
     });
   }

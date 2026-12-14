@@ -1,11 +1,12 @@
 import type { ClaimFormOutput } from '@/features/claims/schema';
 import type { ClaimRow } from '@/lib/database.types';
+import { FriendlyError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 
 async function requireUserId(): Promise<string> {
   const { data } = await supabase.auth.getSession();
   const userId = data.session?.user.id;
-  if (!userId) throw new Error('You need to be signed in.');
+  if (!userId) throw new FriendlyError('Sign in again to continue.', 'auth');
   return userId;
 }
 

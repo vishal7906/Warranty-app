@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { SYNC_LABEL } from '@/components/sync-notes';
 import { CategoryTile } from '@/components/warranty/category-tile';
 import { describeEnd, statusTone, toneColors } from '@/components/warranty/status';
 import { Icon, PressScale, ROW_PRESS_DELAY, Txt, radius, usePalette } from '@/design';
@@ -32,12 +33,15 @@ function timeLeft(info: WarrantyInfo): string {
  */
 export const PurchaseListRow = memo(function PurchaseListRow({
   purchase,
+  sync,
   first,
   last,
   onOpen,
   onLongPress,
 }: {
   purchase: PurchaseRow;
+  /** Set while it has changes the server hasn't confirmed, or that it refused. */
+  sync?: 'pending' | 'failed';
   first: boolean;
   last: boolean;
   onOpen: (id: string) => void;
@@ -49,6 +53,7 @@ export const PurchaseListRow = memo(function PurchaseListRow({
   const end = describeEnd(purchase, info);
   const left = timeLeft(info);
   const price = purchase.price === null ? null : formatMoney(purchase.price, purchase.currency);
+  const syncLabel = sync ? SYNC_LABEL[sync] : null;
 
   return (
     <View style={[styles.group, { backgroundColor: p.well }, first && styles.first, last && styles.last]}>
@@ -60,7 +65,7 @@ export const PurchaseListRow = memo(function PurchaseListRow({
         fill={[p.well, p.fillPress]}
         pressDelay={ROW_PRESS_DELAY}
         accessibilityRole="button"
-        accessibilityLabel={[purchase.product_name, end, left, price].filter(Boolean).join(', ')}
+        accessibilityLabel={[purchase.product_name, end, syncLabel ?? left, price].filter(Boolean).join(', ')}
         accessibilityHint="Opens the purchase. Long press to delete."
         accessibilityActions={[{ name: 'longpress', label: 'Delete' }]}
         onAccessibilityAction={(e) => {
@@ -82,7 +87,12 @@ export const PurchaseListRow = memo(function PurchaseListRow({
           </View>
           <Txt variant="footnote" tone="ink2" numberOfLines={1}>
             {end}
-            {left ? (
+            {syncLabel ? (
+              // Takes the time-left slot: until it syncs, that is the news.
+              <Txt variant="footnote" style={{ color: sync === 'failed' ? p.danger : p.ink3 }}>
+                {`  ·  ${syncLabel}`}
+              </Txt>
+            ) : left ? (
               <Txt variant="footnote" style={{ color: tone === 'muted' ? p.ink3 : toneColors(p, tone).text }}>
                 {`  ·  ${left}`}
               </Txt>

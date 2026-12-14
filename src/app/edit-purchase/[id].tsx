@@ -4,17 +4,18 @@ import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { PurchaseFormFields } from "@/components/purchase-form-fields";
-import { Button, ConfirmTray, EmptyState, ModalScreen, Skeleton, Txt, haptics, radius } from "@/design";
+import { Button, ConfirmTray, EmptyState, ModalScreen, Note, Skeleton, haptics, radius } from "@/design";
 import { usePurchase, useUpdatePurchase } from "@/features/purchases/queries";
 import { purchaseToFormValues, validatePurchaseForm, type PurchaseFormErrors, type PurchaseFormValues } from "@/features/purchases/schema";
 import type { PurchaseRow } from "@/lib/database.types";
+import { describeError, errorMessage } from "@/lib/errors";
 
 const TITLE = "Edit purchase";
 
 export default function EditPurchaseScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data: purchase, isLoading, error } = usePurchase(id);
+  const { data: purchase, isLoading, isPaused, error } = usePurchase(id);
 
   if (isLoading) {
     return (
@@ -27,12 +28,13 @@ export default function EditPurchaseScreen() {
   }
 
   if (error || !purchase) {
+    const missing = !error || describeError(error).kind === "notFound";
     return (
       <ModalScreen title={TITLE} onClose={() => router.back()}>
         <EmptyState
-          icon="search"
-          title="Purchase not found"
-          message={error instanceof Error ? error.message : "It may have been deleted."}
+          icon={isPaused ? "globe" : missing ? "search" : "alert"}
+          title={isPaused ? "You're offline" : missing ? "Purchase not found" : "Couldn't load the purchase"}
+          message={isPaused ? "This purchase isn't saved on this phone yet. Connect to the internet to edit it." : error ? errorMessage(error) : "It may have been deleted."}
           action={{ label: "Go back", kind: "secondary", onPress: () => router.back() }}
         />
       </ModalScreen>
@@ -46,7 +48,7 @@ export default function EditPurchaseScreen() {
 function EditPurchaseForm({ purchase }: { purchase: PurchaseRow }) {
   const router = useRouter();
   const navigation = useNavigation();
-  const update = useUpdatePurchase(purchase.id);
+  const update = useUpdatePurchase();
   const [initial] = useState<PurchaseFormValues>(() => purchaseToFormValues(purchase));
   const [values, setValues] = useState<PurchaseFormValues>(initial);
   const [errors, setErrors] = useState<PurchaseFormErrors>({});
@@ -74,11 +76,13 @@ function EditPurchaseForm({ purchase }: { purchase: PurchaseRow }) {
     }
     setErrors({});
     setSaveError(null);
+    // Offline this resolves straight away: the change is applied on the
+    // phone and syncs when the connection is back.
     try {
-      await update.mutateAsync(result.data);
+      await update.mutateAsync({ purchase, values: result.data });
     } catch (cause) {
       haptics.error();
-      setSaveError(cause instanceof Error ? `Couldn't save: ${cause.message}` : "Couldn't save. Please try again.");
+      setSaveError(errorMessage(cause, "Couldn't save your changes."));
       return;
     }
     haptics.success();
@@ -91,11 +95,7 @@ function EditPurchaseForm({ purchase }: { purchase: PurchaseRow }) {
         <PurchaseFormFields values={values} onChange={setValues} errors={errors} />
 
         <View style={styles.save}>
-          {saveError ? (
-            <Txt variant="footnote" tone="danger" accessibilityLiveRegion="polite">
-              {saveError}
-            </Txt>
-          ) : null}
+          {saveError ? <Note tone="danger">{saveError}</Note> : null}
           <Button title="Save changes" onPress={handleSave} busy={update.isPending} />
         </View>
       </ModalScreen>

@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { LaunchSplash } from "@/components/launch-splash";
 import { SetupRequired } from "@/components/setup-required";
 import { usePalette } from "@/design";
+import { PurchaseSync } from "@/features/purchases/sync";
 import { UpdatePrompt } from "@/features/updates/update-prompt";
 import { useOpenFromNotification } from "@/features/notifications/use-open-from-notification";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -159,6 +160,8 @@ function RootNavigator() {
         </Stack.Protected>
       </Stack>
       {signedIn && !needsPrimer ? <UpdatePrompt /> : null}
+      {/* Sends purchases changed offline once there is a connection. */}
+      {signedIn ? <PurchaseSync /> : null}
     </>
   );
 

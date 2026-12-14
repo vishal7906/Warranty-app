@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CategoryTray } from "@/components/category-tray";
 import { LIST_ROW_INSET, PurchaseListRow } from "@/components/purchases/purchase-list-row";
 import { SortTray } from "@/components/purchases/sort-tray";
+import { OutboxNote } from "@/components/sync-notes";
 import { CategoryGlyph } from "@/components/warranty/category-tile";
 import { statusTone, toneColors } from "@/components/warranty/status";
 import {
@@ -26,11 +27,12 @@ import {
   usePalette,
   useTabBarSpace,
 } from "@/design";
-import { useDeletePurchase, usePurchases } from "@/features/purchases/queries";
+import { useDeletePurchase, usePendingPurchases, usePurchases } from "@/features/purchases/queries";
 import { usePullToRefresh } from "@/hooks/use-pull-to-refresh";
 import { sortPurchases } from "@/features/purchases/sort";
 import { WARRANTY_SECTION_ORDER, getWarrantyInfo, type WarrantyStatus } from "@/features/purchases/warranty";
 import type { PurchaseRow } from "@/lib/database.types";
+import { errorMessage } from "@/lib/errors";
 import { useAddPurchase } from "@/store/add-purchase";
 import { usePurchaseFilter } from "@/store/purchase-filter";
 
@@ -50,7 +52,8 @@ export default function PurchasesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tabBarSpace = useTabBarSpace();
-  const { data, isLoading, refetch, error } = usePurchases();
+  const { data, isLoading, isPaused, refetch, error } = usePurchases();
+  const pending = usePendingPurchases();
   const pull = usePullToRefresh(refetch);
   const remove = useDeletePurchase();
   const showAdd = useAddPurchase((s) => s.show);
@@ -108,14 +111,14 @@ export default function PurchasesScreen() {
   function confirmDelete() {
     if (!toDelete) return;
     setDeleteError(null);
-    remove.mutate(toDelete.id, {
+    remove.mutate(toDelete, {
       onSuccess: () => {
         haptics.success();
         setToDelete(null);
       },
       onError: (cause) => {
         haptics.error();
-        setDeleteError(cause instanceof Error ? cause.message : "Couldn't delete it. Please try again.");
+        setDeleteError(errorMessage(cause, "Couldn't delete the purchase."));
       },
     });
   }
@@ -138,6 +141,8 @@ export default function PurchasesScreen() {
           </View>
         ) : null}
       </View>
+
+      <OutboxNote />
 
       {total > 0 ? (
         <>
@@ -176,13 +181,15 @@ export default function PurchasesScreen() {
   let empty: React.ReactElement;
   if (isLoading) {
     empty = <ListSkeleton />;
+  } else if (isPaused) {
+    empty = <EmptyState icon="globe" title="You're offline" message="Your purchases will appear here once you're back online." />;
   } else if (error && !data) {
     empty = (
       <EmptyState
         tone="danger"
         icon="alert"
         title="Couldn't load your purchases"
-        message={error instanceof Error ? error.message : "Check your connection and try again."}
+        message={errorMessage(error)}
         action={{ label: "Try again", icon: "refresh", kind: "secondary", onPress: () => refetch() }}
       />
     );
@@ -236,6 +243,7 @@ export default function PurchasesScreen() {
         renderItem={({ item, index, section }) => (
           <PurchaseListRow
             purchase={item}
+            sync={pending.get(item.id)?.state}
             first={index === 0}
             last={index === section.data.length - 1}
             onOpen={(id) => router.push({ pathname: "/purchase/[id]", params: { id } })}

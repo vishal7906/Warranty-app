@@ -6,6 +6,7 @@ import Animated, { LinearTransition } from 'react-native-reanimated';
 import { AuthScreen, OrDivider, SwitchLink } from '@/components/auth/auth-screen';
 import { GoogleButton, PasswordField } from '@/components/auth/auth-fields';
 import { Button, Field, Note, duration, ease, haptics } from '@/design';
+import { errorMessage, logError } from '@/lib/errors';
 import { useAuth } from '@/providers/auth-provider';
 
 // Blocks below an error glide down to make room for it.
@@ -50,7 +51,8 @@ export default function SignInScreen() {
       await signIn(address, password);
     } catch (cause) {
       haptics.error();
-      setError(cause instanceof Error ? cause.message : 'Could not sign in.');
+      logError('sign in', cause);
+      setError(errorMessage(cause, "Couldn't sign in."));
     } finally {
       setBusy(false);
     }
@@ -64,7 +66,8 @@ export default function SignInScreen() {
       await signInWithGoogle();
     } catch (cause) {
       haptics.error();
-      setError(cause instanceof Error ? cause.message : 'Could not sign in with Google.');
+      logError('google sign in', cause);
+      setError(errorMessage(cause, "Couldn't sign in with Google."));
     } finally {
       setGoogleBusy(false);
     }

@@ -6,6 +6,7 @@ import { ClaimsSection } from '@/components/claims-section';
 import { WarrantyCard } from '@/components/purchases/warranty-card';
 import { ReceiptGallery } from '@/components/receipt-gallery';
 import { ReceiptSourceTray } from '@/components/receipt-source-tray';
+import { PurchaseSyncNote } from '@/components/sync-notes';
 import { CategoryTile } from '@/components/warranty/category-tile';
 import { statusTone } from '@/components/warranty/status';
 import {
@@ -25,19 +26,21 @@ import {
 } from '@/design';
 import { useClaims } from '@/features/claims/queries';
 import { formatDate, formatMoney } from '@/features/purchases/format';
-import { useDeletePurchase, usePurchase } from '@/features/purchases/queries';
+import { useAttachReceipt, useDeletePurchase, usePendingReceipts, usePurchase } from '@/features/purchases/queries';
 import { getWarrantyInfo } from '@/features/purchases/warranty';
-import { useDeleteReceipt, useReceipts, useUploadReceipt } from '@/features/receipts/queries';
+import { useDeleteReceipt, useReceipts } from '@/features/receipts/queries';
 import type { ReceiptRow } from '@/lib/database.types';
+import { describeError, errorMessage } from '@/lib/errors';
 
 export default function PurchaseDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data: purchase, isLoading, error } = usePurchase(id);
+  const { data: purchase, isLoading, isPaused, error } = usePurchase(id);
   const remove = useDeletePurchase();
   const { data: receipts, isLoading: receiptsLoading } = useReceipts(id);
+  const pendingReceipts = usePendingReceipts(id);
   const { data: claims } = useClaims(id);
-  const upload = useUploadReceipt(id);
+  const upload = useAttachReceipt();
   const removeReceipt = useDeleteReceipt(id);
 
   const [sourceOpen, setSourceOpen] = useState(false);
@@ -58,12 +61,19 @@ export default function PurchaseDetailScreen() {
   }
 
   if (error || !purchase) {
+    const missing = !error || describeError(error).kind === 'notFound';
     return (
       <Page onBack={back}>
         <EmptyState
-          icon="search"
-          title="Purchase not found"
-          message={error instanceof Error ? error.message : 'It may have been deleted.'}
+          icon={isPaused ? 'globe' : missing ? 'search' : 'alert'}
+          title={isPaused ? "You're offline" : missing ? 'Purchase not found' : "Couldn't load the purchase"}
+          message={
+            isPaused
+              ? "This purchase isn't saved on this phone yet. It will load when you're back online."
+              : error
+                ? errorMessage(error)
+                : 'It may have been deleted.'
+          }
           action={{ label: 'Go back', kind: 'secondary', onPress: back }}
         />
       </Page>
@@ -83,8 +93,10 @@ export default function PurchaseDetailScreen() {
     .join(' ');
 
   function deletePurchase() {
+    if (!purchase) return;
     setDeleteError(null);
-    remove.mutate(id, {
+    // Offline the delete is queued and the purchase leaves the lists at once.
+    remove.mutate(purchase, {
       onSuccess: () => {
         haptics.success();
         setConfirmingDelete(false);
@@ -92,7 +104,7 @@ export default function PurchaseDetailScreen() {
       },
       onError: (cause) => {
         haptics.error();
-        setDeleteError(cause instanceof Error ? cause.message : "Couldn't delete it. Please try again.");
+        setDeleteError(errorMessage(cause, "Couldn't delete the purchase."));
       },
     });
   }
@@ -107,7 +119,7 @@ export default function PurchaseDetailScreen() {
       },
       onError: (cause) => {
         haptics.error();
-        setReceiptDeleteError(cause instanceof Error ? cause.message : "Couldn't delete it. Please try again.");
+        setReceiptDeleteError(errorMessage(cause, "Couldn't delete the receipt."));
       },
     });
   }
@@ -140,6 +152,8 @@ export default function PurchaseDetailScreen() {
           </View>
         </View>
 
+        <PurchaseSyncNote purchaseId={purchase.id} onDiscardedPurchase={back} />
+
         <WarrantyCard purchase={purchase} />
 
         <Section title="Purchase" inset={ROW_ICON_INSET}>
@@ -164,6 +178,7 @@ export default function PurchaseDetailScreen() {
 
         <ReceiptGallery
           receipts={receipts ?? []}
+          pending={pendingReceipts}
           isLoading={receiptsLoading}
           isUploading={upload.isPending}
           error={receiptError}
@@ -199,13 +214,16 @@ export default function PurchaseDetailScreen() {
         onClose={() => setSourceOpen(false)}
         onError={setReceiptError}
         onPicked={(file) =>
-          upload.mutate(file, {
-            onSuccess: () => haptics.success(),
-            onError: (cause) => {
-              haptics.error();
-              setReceiptError(`Upload failed: ${cause instanceof Error ? cause.message : 'please try again.'}`);
-            },
-          })
+          upload.mutate(
+            { purchaseId: id, file },
+            {
+              onSuccess: () => haptics.success(),
+              onError: (cause) => {
+                haptics.error();
+                setReceiptError(errorMessage(cause, "Couldn't add the receipt."));
+              },
+            }
+          )
         }
       />
       <ConfirmTray

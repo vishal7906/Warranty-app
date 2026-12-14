@@ -1,5 +1,7 @@
 import * as Sharing from 'expo-sharing';
 
+import { FriendlyError } from '@/lib/errors';
+
 export type ShareableType = 'pdf' | 'csv' | 'image';
 
 const TYPES: Record<ShareableType, { mimeType: string; UTI: string }> = {
@@ -11,7 +13,7 @@ const TYPES: Record<ShareableType, { mimeType: string; UTI: string }> = {
 /** Opens the system share sheet for a local file (Save to Files, Mail, WhatsApp…). */
 export async function shareFile(uri: string, type: ShareableType, dialogTitle: string): Promise<void> {
   if (!(await Sharing.isAvailableAsync())) {
-    throw new Error('Sharing isn’t available on this device.');
+    throw new FriendlyError('Sharing isn’t available on this device.', 'unknown');
   }
   await Sharing.shareAsync(uri, { ...TYPES[type], dialogTitle });
 }

@@ -10,6 +10,7 @@ import { sortPurchases } from '@/features/purchases/sort';
 import { summarizeWarranties } from '@/features/purchases/summary';
 import { WARRANTY_STATUS_LABEL, getWarrantyInfo, toISODate } from '@/features/purchases/warranty';
 import type { ClaimRow, PurchaseRow } from '@/lib/database.types';
+import { FriendlyError } from '@/lib/errors';
 
 export type ExportFormat = 'pdf' | 'csv';
 
@@ -179,7 +180,7 @@ function buildPdfHtml(purchases: PurchaseRow[], claims: ClaimRow[], accountEmail
  */
 export async function exportData(format: ExportFormat, accountEmail: string | undefined): Promise<void> {
   const [purchases, claims] = await Promise.all([listPurchases(), listAllClaims()]);
-  if (!purchases.length) throw new Error('There are no purchases to export yet.');
+  if (!purchases.length) throw new FriendlyError('There are no purchases to export yet.');
 
   const sorted = sortPurchases(purchases, 'expiry');
   const name = `warranty-manager-${toISODate(new Date())}.${format}`;

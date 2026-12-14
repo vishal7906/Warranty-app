@@ -26,7 +26,8 @@ export type PurchaseRow = {
   updated_at: string;
 };
 
-export type PurchaseInsert = Omit<PurchaseRow, 'id' | 'created_at' | 'updated_at'>;
+/** `id` and `created_at` have defaults, but the app sets them for purchases made offline. */
+export type PurchaseInsert = Omit<PurchaseRow, 'id' | 'created_at' | 'updated_at'> & Partial<Pick<PurchaseRow, 'id' | 'created_at'>>;
 export type PurchaseUpdate = Partial<Omit<PurchaseRow, 'id' | 'user_id' | 'created_at'>>;
 
 export type ReceiptRow = {

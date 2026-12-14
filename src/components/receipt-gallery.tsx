@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
 import { GUTTER, Icon, PressScale, SectionHeader, Txt, radius, rgba, usePalette } from '@/design';
+import { storedReceipt, type AttachChange } from '@/features/purchases/outbox';
 import { isPdf } from '@/features/receipts/pick';
 import { useSignedUrl } from '@/features/receipts/queries';
 import type { ReceiptRow } from '@/lib/database.types';
@@ -56,9 +57,32 @@ export function ReceiptThumbnail({
   );
 }
 
+/** A receipt kept on the phone until it can upload, drawn from the device's copy. */
+function PendingThumbnail({ change }: { change: AttachChange }) {
+  const p = usePalette();
+  const pdf = isPdf(change.file.mimeType);
+  const failed = Boolean(change.failure);
+  return (
+    <View
+      accessible
+      accessibilityLabel={failed ? 'Receipt that couldn’t upload' : 'Receipt waiting to upload'}
+      style={[styles.tile, { backgroundColor: p.well }]}>
+      {pdf ? (
+        <Icon name="document" size={28} color={p.ink3} strokeWidth={1.5} />
+      ) : (
+        <Image source={{ uri: storedReceipt(change).uri }} style={[styles.image, styles.waiting]} contentFit="cover" />
+      )}
+      <View style={[styles.badge, { backgroundColor: failed ? p.dangerFill : p.card }]}>
+        <Icon name={failed ? 'alert' : 'clock'} size={14} color={failed ? p.danger : p.ink2} strokeWidth={1.8} />
+      </View>
+    </View>
+  );
+}
+
 /** The receipts row on a purchase: thumbnails, then a tile to add another. */
 export function ReceiptGallery({
   receipts,
+  pending = [],
   isLoading,
   isUploading,
   error,
@@ -67,6 +91,8 @@ export function ReceiptGallery({
   onAdd,
 }: {
   receipts: ReceiptRow[];
+  /** Receipts added while offline, not uploaded yet. */
+  pending?: AttachChange[];
   isLoading: boolean;
   isUploading: boolean;
   /** Why the last upload failed. */
@@ -76,7 +102,8 @@ export function ReceiptGallery({
   onAdd: () => void;
 }) {
   const p = usePalette();
-  const empty = !isLoading && receipts.length === 0 && !isUploading;
+  const waiting = pending.filter((change) => !change.failure).length;
+  const empty = !isLoading && receipts.length === 0 && pending.length === 0 && !isUploading;
 
   return (
     <View style={styles.root}>
@@ -84,6 +111,9 @@ export function ReceiptGallery({
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rail} contentContainerStyle={styles.railContent}>
         {receipts.map((receipt) => (
           <ReceiptThumbnail key={receipt.id} receipt={receipt} onPress={() => onOpen(receipt)} onLongPress={() => onDelete(receipt)} />
+        ))}
+        {pending.map((change) => (
+          <PendingThumbnail key={change.key} change={change} />
         ))}
         {isLoading || isUploading ? (
           <View style={[styles.tile, { backgroundColor: p.well }]}>
@@ -112,7 +142,9 @@ export function ReceiptGallery({
         <Txt variant="footnote" tone="ink3" style={styles.note}>
           {empty
             ? 'No receipt yet. Add a photo or PDF so the proof of purchase stays with the warranty.'
-            : 'Tap to view. Press and hold to delete.'}
+            : waiting
+              ? `${waiting === 1 ? 'A receipt is' : `${waiting} receipts are`} saved on this phone and will upload when it can.`
+              : 'Tap to view. Press and hold to delete.'}
         </Txt>
       )}
     </View>
@@ -151,6 +183,19 @@ const styles = StyleSheet.create({
   image: {
     width: '100%',
     height: '100%',
+  },
+  waiting: {
+    opacity: 0.55,
+  },
+  badge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   note: {
     paddingHorizontal: 4,

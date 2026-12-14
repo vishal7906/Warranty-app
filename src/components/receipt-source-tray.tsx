@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Icon, type IconName, Row, Section, Tray, TrayHeader, Txt, haptics, radius, rowInset, usePalette } from '@/design';
-import { ReceiptPickError, pickDocument, pickFromCamera, pickFromLibrary, type PickedReceipt } from '@/features/receipts/pick';
+import { pickDocument, pickFromCamera, pickFromLibrary, type PickedReceipt } from '@/features/receipts/pick';
+import { errorMessage, logError } from '@/lib/errors';
 
 type Source = 'camera' | 'library' | 'files';
 
@@ -46,7 +47,8 @@ export function ReceiptSourceTray({
       if (file) onPicked(file);
     } catch (cause) {
       haptics.error();
-      onError(cause instanceof ReceiptPickError || cause instanceof Error ? cause.message : "Couldn't open that. Please try again.");
+      logError('receipt-source', cause);
+      onError(errorMessage(cause, "Couldn't open that."));
     }
   }
 

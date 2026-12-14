@@ -5,6 +5,7 @@ import Animated, { LinearTransition } from 'react-native-reanimated';
 import { AuthScreen } from '@/components/auth/auth-screen';
 import { MIN_PASSWORD_LENGTH, PasswordField } from '@/components/auth/auth-fields';
 import { Button, Note, duration, ease, haptics } from '@/design';
+import { errorMessage, logError } from '@/lib/errors';
 import { useAuth } from '@/providers/auth-provider';
 
 const glide = LinearTransition.duration(duration.swap).easing(ease.out);
@@ -48,7 +49,8 @@ export default function ResetPasswordScreen() {
       haptics.success();
     } catch (cause) {
       haptics.error();
-      setError(cause instanceof Error ? cause.message : 'Could not update the password.');
+      logError('update password', cause);
+      setError(errorMessage(cause, "Couldn't update your password."));
       setBusy(false);
     }
   }

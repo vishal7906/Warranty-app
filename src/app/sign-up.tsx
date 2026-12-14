@@ -6,6 +6,7 @@ import Animated, { LinearTransition } from 'react-native-reanimated';
 import { AuthScreen, OrDivider, SwitchLink } from '@/components/auth/auth-screen';
 import { GoogleButton, MIN_PASSWORD_LENGTH, PasswordField } from '@/components/auth/auth-fields';
 import { Button, Field, Note, duration, ease, haptics } from '@/design';
+import { errorMessage, logError } from '@/lib/errors';
 import { useAuth } from '@/providers/auth-provider';
 
 const glide = LinearTransition.duration(duration.swap).easing(ease.out);
@@ -57,7 +58,8 @@ export default function SignUpScreen() {
       setNotice('Account created. Check your inbox to confirm, then sign in.');
     } catch (cause) {
       haptics.error();
-      setError(cause instanceof Error ? cause.message : 'Could not create the account.');
+      logError('sign up', cause);
+      setError(errorMessage(cause, "Couldn't create your account."));
     } finally {
       setBusy(false);
     }
@@ -72,7 +74,8 @@ export default function SignUpScreen() {
       await signInWithGoogle();
     } catch (cause) {
       haptics.error();
-      setError(cause instanceof Error ? cause.message : 'Could not sign in with Google.');
+      logError('google sign in', cause);
+      setError(errorMessage(cause, "Couldn't sign in with Google."));
     } finally {
       setGoogleBusy(false);
     }

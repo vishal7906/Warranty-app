@@ -1,6 +1,8 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 
+import { FriendlyError } from '@/lib/errors';
+
 /**
  * One shape for a file chosen from the camera, the photo library, or the
  * document browser, so the upload path does not care where it came from.
@@ -32,7 +34,7 @@ export function isPdf(mimeType: string | null | undefined): boolean {
 }
 
 /** Thrown for problems worth showing the user; cancels return `null` instead. */
-export class ReceiptPickError extends Error {}
+export class ReceiptPickError extends FriendlyError {}
 
 const EXTENSION_BY_MIME: Record<string, string> = {
   'image/jpeg': 'jpg',

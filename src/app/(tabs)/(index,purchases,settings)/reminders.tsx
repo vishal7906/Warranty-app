@@ -28,6 +28,7 @@ import {
 import type { ProfileChanges } from '@/features/profile/api';
 import { useProfile, useUpdateProfile } from '@/features/profile/queries';
 import { REMINDER_HOURS, REMINDER_MILESTONES, formatHour } from '@/features/profile/reminders';
+import { errorMessage } from '@/lib/errors';
 import { useNotifications } from '@/providers/notifications-provider';
 
 /** Groups below a banner or message glide down when it appears, rather than jumping. */
@@ -79,7 +80,7 @@ export default function RemindersScreen() {
           tone="danger"
           icon="alert"
           title="Couldn't load your reminders"
-          message={error instanceof Error ? error.message : 'Check your connection and try again.'}
+          message={error ? errorMessage(error) : 'Check your connection and try again.'}
           action={{ label: 'Try again', icon: 'refresh', kind: 'secondary', onPress: () => refetch() }}
         />
       </Page>
@@ -95,7 +96,7 @@ export default function RemindersScreen() {
         haptics.error();
         setNote({
           tone: 'danger',
-          text: cause instanceof Error ? cause.message : "Couldn't save that change. Check your connection and try again.",
+          text: errorMessage(cause, "Couldn't save that change."),
         });
       },
     });

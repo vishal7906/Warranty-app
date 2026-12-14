@@ -16,6 +16,7 @@ import { formatDate } from '@/features/purchases/format';
 import { isPdf } from '@/features/receipts/pick';
 import { useDeleteReceipt, useReceipt, useSignedUrl } from '@/features/receipts/queries';
 import type { ReceiptRow } from '@/lib/database.types';
+import { describeError, errorMessage, logError } from '@/lib/errors';
 
 /** A photo viewer stays dark in both themes, so the receipt is what you see. */
 const STAGE = '#0B0B0D';
@@ -56,7 +57,8 @@ export default function ReceiptViewerScreen() {
       await shareFile(file.uri, pdf ? 'pdf' : 'image', 'Share receipt');
     } catch (cause) {
       haptics.error();
-      setNotice(cause instanceof Error ? `Couldn't share: ${cause.message}` : "Couldn't share. Please try again.");
+      logError('share receipt', cause);
+      setNotice(errorMessage(cause, "Couldn't share the receipt."));
     } finally {
       setSharing(false);
     }
@@ -73,7 +75,7 @@ export default function ReceiptViewerScreen() {
       },
       onError: (cause) => {
         haptics.error();
-        setDeleteError(cause instanceof Error ? cause.message : "Couldn't delete it. Please try again.");
+        setDeleteError(errorMessage(cause, "Couldn't delete the receipt."));
       },
     });
   }
@@ -82,11 +84,12 @@ export default function ReceiptViewerScreen() {
   if (isLoading || (receipt && isSigning)) {
     body = <ActivityIndicator color={ON_STAGE} style={styles.center} />;
   } else if (error || !receipt) {
+    const missing = !error || describeError(error).kind === 'notFound';
     body = (
       <StageMessage
-        icon="search"
-        title="Receipt not found"
-        message={error instanceof Error ? error.message : 'It may have been deleted.'}
+        icon={missing ? 'search' : 'alert'}
+        title={missing ? 'Receipt not found' : "Couldn't load the receipt"}
+        message={error ? errorMessage(error) : 'It may have been deleted.'}
       />
     );
   } else if (signError || !url) {
@@ -94,7 +97,7 @@ export default function ReceiptViewerScreen() {
       <StageMessage
         icon="alert"
         title="Couldn't load the file"
-        message={signError instanceof Error ? signError.message : 'Check your connection and try again.'}
+        message={signError ? errorMessage(signError) : 'Check your connection and try again.'}
       />
     );
   } else if (pdf) {

@@ -20,6 +20,7 @@ import {
 } from '@/design';
 import { reminderKind, useInbox, useMarkAllRead, type InboxItem } from '@/features/notifications/inbox';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
+import { errorMessage } from '@/lib/errors';
 
 const TILE = 36;
 
@@ -75,7 +76,7 @@ export default function NotificationsScreen() {
         tone="danger"
         icon="alert"
         title="Couldn't load notifications"
-        message={error instanceof Error ? error.message : 'Check your connection and try again.'}
+        message={errorMessage(error)}
         action={{ label: 'Try again', icon: 'refresh', kind: 'secondary', onPress: () => refetch() }}
       />
     );

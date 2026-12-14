@@ -7,12 +7,14 @@ import { EndingSoon } from '@/components/home/ending-soon';
 import { HomeHeader } from '@/components/home/home-header';
 import { HomeSkeleton } from '@/components/home/home-skeleton';
 import { RecentPurchases } from '@/components/home/recent-purchases';
+import { OutboxNote } from '@/components/sync-notes';
 import { EmptyState, Page, usePalette } from '@/design';
 import { useUnreadCount } from '@/features/notifications/inbox';
 import { useProfile } from '@/features/profile/queries';
-import { usePurchases } from '@/features/purchases/queries';
+import { usePendingPurchases, usePurchases } from '@/features/purchases/queries';
 import { summarizeWarranties } from '@/features/purchases/summary';
 import { getWarrantyInfo, selectExpiringSoon } from '@/features/purchases/warranty';
+import { errorMessage } from '@/lib/errors';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useAuth } from '@/providers/auth-provider';
 import { useAddPurchase } from '@/store/add-purchase';
@@ -27,7 +29,8 @@ export default function WarrantiesScreen() {
   const p = usePalette();
   const router = useRouter();
   const { session } = useAuth();
-  const { data, isLoading, refetch, error } = usePurchases();
+  const { data, isLoading, isPaused, refetch, error } = usePurchases();
+  const pending = usePendingPurchases();
   const pull = usePullToRefresh(refetch);
   const { data: unreadCount } = useUnreadCount();
   const { data: profile } = useProfile();
@@ -67,13 +70,15 @@ export default function WarrantiesScreen() {
   let body: React.ReactNode;
   if (isLoading) {
     body = <HomeSkeleton />;
+  } else if (isPaused) {
+    body = <EmptyState icon="globe" title="You're offline" message="Your warranties will appear here once you're back online." />;
   } else if (error && !data) {
     body = (
       <EmptyState
         tone="danger"
         icon="alert"
         title="Couldn't load your warranties"
-        message={error instanceof Error ? error.message : 'Check your connection and try again.'}
+        message={errorMessage(error)}
         action={{ label: 'Try again', icon: 'refresh', kind: 'secondary', onPress: () => refetch() }}
       />
     );
@@ -89,9 +94,10 @@ export default function WarrantiesScreen() {
   } else {
     body = (
       <>
+        <OutboxNote />
         <CoverageCard summary={summary} onShow={showPurchases} />
         <EndingSoon items={ending} urgent={urgent} onOpen={openPurchase} onSeeAll={() => showPurchases('ending')} />
-        <RecentPurchases items={recent} total={purchases.length} onOpen={openPurchase} onSeeAll={() => showPurchases('all')} />
+        <RecentPurchases items={recent} pending={pending} total={purchases.length} onOpen={openPurchase} onSeeAll={() => showPurchases('all')} />
       </>
     );
   }

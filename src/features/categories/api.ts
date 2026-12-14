@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { CategoryRow } from '@/lib/database.types';
+import { FriendlyError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 
 /** Where custom categories lived before they synced; read once, then deleted. */
@@ -12,7 +13,7 @@ const UNIQUE_VIOLATION = '23505';
 async function requireUserId(): Promise<string> {
   const { data } = await supabase.auth.getSession();
   const userId = data.session?.user.id;
-  if (!userId) throw new Error('You need to be signed in.');
+  if (!userId) throw new FriendlyError('Sign in again to continue.', 'auth');
   return userId;
 }
 

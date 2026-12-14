@@ -6,6 +6,7 @@ import { createContext, use, useEffect, useMemo, useState, type ReactNode } from
 import { Alert } from 'react-native';
 
 import { isSupabaseConfigured } from '@/lib/env';
+import { describeError, FriendlyError, logError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 import { queryPersister } from '@/providers/query-provider';
 
@@ -74,8 +75,12 @@ function parseAuthParams(url: string): URLSearchParams {
 async function completeSessionFromUrl(url: string): Promise<boolean> {
   const params = parseAuthParams(url);
 
-  const errorDescription = params.get('error_description') ?? params.get('error');
-  if (errorDescription) throw new Error(errorDescription.replace(/\+/g, ' '));
+  // `error_code` (otp_expired…) is what describeError turns into a sentence.
+  const failure = params.get('error_code') ?? params.get('error');
+  if (failure) {
+    const description = (params.get('error_description') ?? failure).replace(/\+/g, ' ');
+    throw Object.assign(new Error(description), { code: failure });
+  }
 
   const code = params.get('code');
   if (code) {
@@ -114,9 +119,11 @@ function useSessionFromDeepLink(setRecovering: (recovering: boolean) => void) {
       // A reset link is the exception: nothing else would tell the user it failed.
       if (!isRecovery) return;
       setRecovering(false);
+      logError('reset link', cause);
+      const { kind, message } = describeError(cause);
       Alert.alert(
-        'Reset link did not work',
-        cause instanceof Error ? `${cause.message} Request a new link and try again.` : 'Request a new link and try again.'
+        "That reset link didn't work",
+        kind === 'offline' || kind === 'timeout' ? message : 'It may have expired or already been used. Request a new link and try again.'
       );
     });
   }, [url, setRecovering]);
@@ -188,7 +195,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
         if (error) throw error;
         if (!data.url) {
-          throw new Error('Google sign-in is not enabled for this Supabase project.');
+          throw new FriendlyError("Google sign-in isn't available right now. Use your email and password instead.", 'unknown');
         }
 
         const result = await WebBrowser.openAuthSessionAsync(data.url, authRedirectUrl);
@@ -196,11 +203,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (result.type !== 'success') return;
 
         const signedIn = await completeSessionFromUrl(result.url);
-        if (!signedIn) throw new Error('Google did not return a session. Please try again.');
+        if (!signedIn) throw new FriendlyError("Google didn't finish signing you in. Try again.", 'unknown');
       },
       signOut: async () => {
         const { error } = await supabase.auth.signOut();
-        if (error) throw error;
+        // Offline the server can't be told, but supabase still drops the
+        // session here, so the phone is signed out all the same.
+        if (error && (await supabase.auth.getSession()).data.session) throw error;
       },
       sendPasswordReset: async (email) => {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
@@ -216,11 +225,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       deleteAccount: async () => {
         const { error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
-        if (error) {
-          // A non-2xx response carries the server's own message in its body.
-          const body = await error.context?.json?.().catch(() => null);
-          throw new Error(body?.error ?? error.message);
-        }
+        // The status on the error's response (401, 500) says what went wrong.
+        if (error) throw error;
         // The user is already gone server-side; only the local session is left.
         await supabase.auth.signOut({ scope: 'local' });
       },

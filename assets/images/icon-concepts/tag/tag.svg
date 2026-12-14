@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="groundLin" x1="0.15" y1="0" x2="0.75" y2="1">
+  <stop offset="0" stop-color="#4C8CFF"/><stop offset="0.5" stop-color="#2D6CF0"/><stop offset="1" stop-color="#1A45C2"/>
+</linearGradient>
+<radialGradient id="groundGlow" cx="0.18" cy="0.02" r="0.85">
+  <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.26"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+</radialGradient>
+<filter id="lift" x="-40%" y="-40%" width="180%" height="190%" color-interpolation-filters="sRGB">
+  <feGaussianBlur in="SourceAlpha" stdDeviation="28"/><feOffset dy="30" result="b1"/>
+  <feFlood flood-color="#0A2470" flood-opacity="0.42"/><feComposite in2="b1" operator="in" result="s1"/>
+  <feGaussianBlur in="SourceAlpha" stdDeviation="6"/><feOffset dy="8" result="b2"/>
+  <feFlood flood-color="#0A2470" flood-opacity="0.28"/><feComposite in2="b2" operator="in" result="s2"/>
+  <feMerge><feMergeNode in="s1"/><feMergeNode in="s2"/><feMergeNode in="SourceGraphic"/></feMerge>
+</filter>
+<filter id="cordLift" x="-40%" y="-40%" width="180%" height="190%" color-interpolation-filters="sRGB">
+  <feGaussianBlur in="SourceAlpha" stdDeviation="9"/><feOffset dy="12" result="b1"/>
+  <feFlood flood-color="#0A2470" flood-opacity="0.32"/><feComposite in2="b1" operator="in" result="s1"/>
+  <feGaussianBlur in="SourceAlpha" stdDeviation="2"/><feOffset dy="3" result="b2"/>
+  <feFlood flood-color="#0A2470" flood-opacity="0.0"/><feComposite in2="b2" operator="in" result="s2"/>
+  <feMerge><feMergeNode in="s1"/><feMergeNode in="s2"/><feMergeNode in="SourceGraphic"/></feMerge>
+</filter>
+<linearGradient id="face" x1="0" y1="0" x2="0.25" y2="1">
+  <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6EEFC"/>
+</linearGradient>
+<linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#4A86FA"/><stop offset="1" stop-color="#2160E6"/>
+</linearGradient>
+<linearGradient id="grommet" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#FFFFFF"/><stop offset="0.55" stop-color="#D5E0F5"/><stop offset="1" stop-color="#A9BDE4"/>
+</linearGradient>
+<mask id="holeMask" maskUnits="userSpaceOnUse" x="-400" y="-400" width="1400" height="1200">
+  <rect x="-400" y="-400" width="1400" height="1200" fill="#fff"/>
+  <circle cx="90" cy="0" r="27" fill="#000"/>
+</mask>
+
+</defs>
+<rect width="1024" height="1024" fill="url(#groundLin)"/><rect width="1024" height="1024" fill="url(#groundGlow)"/>
+<g filter="url(#lift)">
+  <g transform="translate(0 13)"><path d="M95.1 -126.6 Q118 -146 148 -146 L496 -146 Q540 -146 540 -102 L540 102 Q540 146 496 146 L148 146 Q118 146 95.1 126.6 L16.8 60.2 Q0 46 0 24 L0 -24 Q0 -46 16.8 -60.2Z" transform="translate(552 560) rotate(40) translate(-270 0)" fill="#9AB3E6" mask="url(#holeMask)"/></g>
+  <path d="M95.1 -126.6 Q118 -146 148 -146 L496 -146 Q540 -146 540 -102 L540 102 Q540 146 496 146 L148 146 Q118 146 95.1 126.6 L16.8 60.2 Q0 46 0 24 L0 -24 Q0 -46 16.8 -60.2Z" transform="translate(552 560) rotate(40) translate(-270 0)" fill="url(#face)" mask="url(#holeMask)"/>
+</g>
+<g transform="translate(552 560) rotate(40) translate(-270 0)">
+  <circle cx="90" cy="0" r="29" fill="none" stroke="#0A2470" stroke-opacity="0.35" stroke-width="6"/>
+  <circle cx="90" cy="0" r="39" fill="none" stroke="url(#grommet)" stroke-width="22"/>
+  <circle cx="90" cy="0" r="50" fill="none" stroke="#8FA8DA" stroke-opacity="0.6" stroke-width="2"/>
+  <rect x="170" y="-75" width="188" height="34" rx="17" fill="#D2DEF5"/>
+  <rect x="170" y="18.0" width="304" height="52" rx="26.0" fill="#DCE6F8"/>
+  <rect x="170" y="18.0" width="188.5" height="52" rx="26.0" fill="url(#fill)"/>
+</g>
+<g filter="url(#cordLift)"><path d="M0 0 C70 -58 240 -112 262 -14 C282 76 120 82 0 0" transform="translate(414.1 444.3) rotate(226)" fill="none" stroke="#F3F7FF" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/></g>
+
+</svg>

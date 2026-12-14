@@ -1,4 +1,5 @@
 import type { ProfileRow } from '@/lib/database.types';
+import { FriendlyError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 
 export type ProfileChanges = Partial<
@@ -17,7 +18,7 @@ export type ProfileChanges = Partial<
 async function requireUserId(): Promise<string> {
   const { data } = await supabase.auth.getSession();
   const userId = data.session?.user.id;
-  if (!userId) throw new Error('You need to be signed in.');
+  if (!userId) throw new FriendlyError('Sign in again to continue.', 'auth');
   return userId;
 }
 

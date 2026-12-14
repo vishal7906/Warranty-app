@@ -6,15 +6,15 @@ import { ExtractionSummary } from "@/components/extraction-summary";
 import { PendingReceiptPreview } from "@/components/pending-receipt-preview";
 import { PurchaseFormFields } from "@/components/purchase-form-fields";
 import { ReceiptScanning } from "@/components/receipt-scanning";
-import { Button, FormScroll, Icon, type IconName, Row, Section, Tray, TrayHeader, Txt, duration, haptics, radius, rowInset, usePalette } from "@/design";
+import { Button, FormScroll, Icon, type IconName, Note, Row, Section, Tray, TrayHeader, Txt, duration, haptics, radius, rowInset, usePalette } from "@/design";
 import { useProfile } from "@/features/profile/queries";
-import { useCreatePurchase } from "@/features/purchases/queries";
+import { useAttachReceipt, useCreatePurchase, type SaveStatus } from "@/features/purchases/queries";
 import { emptyPurchaseForm, validatePurchaseForm, type PurchaseFormErrors, type PurchaseFormValues } from "@/features/purchases/schema";
 import { toISODate } from "@/features/purchases/warranty";
-import { uploadReceipt } from "@/features/receipts/api";
 import type { ExtractionField } from "@/features/receipts/extract";
-import { ReceiptPickError, pickFromCamera, pickFromLibrary, type PickedReceipt } from "@/features/receipts/pick";
+import { pickFromCamera, pickFromLibrary, type PickedReceipt } from "@/features/receipts/pick";
 import { scanReceipt, type ScanOutcome } from "@/features/receipts/scan";
+import { errorMessage, logError } from "@/lib/errors";
 
 type Step = "options" | "scanning" | "form";
 
@@ -48,8 +48,9 @@ export function AddPurchaseSheet({ visible, onClose }: { visible: boolean; onClo
       const file = await picker();
       if (file) await handlePicked(file);
     } catch (cause) {
+      logError("add-purchase/pick", cause);
       haptics.error();
-      setPickError(cause instanceof ReceiptPickError || cause instanceof Error ? `${failure}: ${cause.message}` : `${failure}. Please try again.`);
+      setPickError(errorMessage(cause, `${failure}.`));
     }
   }
 
@@ -129,11 +130,7 @@ function OptionTile({ icon, recommended = false }: { icon: IconName; recommended
 
 function InlineError({ message }: { message: string | null }) {
   if (!message) return null;
-  return (
-    <Txt variant="footnote" tone="danger" accessibilityLiveRegion="polite" style={styles.error}>
-      {message}
-    </Txt>
-  );
+  return <Note tone="danger">{message}</Note>;
 }
 
 function OptionsStep({ error, onScan, onUpload, onManual }: { error: string | null; onScan: () => void; onUpload: () => void; onManual: () => void }) {
@@ -172,6 +169,7 @@ function FormStep({
   onDone: () => void;
 }) {
   const create = useCreatePurchase();
+  const attach = useAttachReceipt();
   const { data: profile } = useProfile();
   const extraction = outcome?.status === "extracted" ? outcome.extraction : null;
 
@@ -209,28 +207,30 @@ function FormStep({
     setErrors({});
     setSaveError(null);
     setBusy("saving");
-    let purchaseId: string;
+    // Offline (or on a slow connection) this resolves as queued: the purchase
+    // is in the list already and syncs on its own.
+    let saved: { id: string; status: SaveStatus };
     try {
-      purchaseId = (await create.mutateAsync(result.data)).id;
+      saved = await create.mutateAsync(result.data);
     } catch (cause) {
       haptics.error();
       setBusy("editing");
-      setSaveError(cause instanceof Error ? `Couldn't save: ${cause.message}` : "Couldn't save. Please try again.");
+      setSaveError(errorMessage(cause, "Couldn't save the purchase."));
       return;
     }
 
     // The purchase is saved from here on. A failed upload is worth reporting,
-    // but must not read as though the whole thing was lost.
+    // but must not read as though the whole thing was lost. Offline, the
+    // receipt is kept on the phone and uploads after the purchase syncs.
     if (receipt) {
-      setBusy("uploading");
+      if (saved.status === "synced") setBusy("uploading");
       try {
-        await uploadReceipt(purchaseId, receipt);
+        await attach.mutateAsync({ purchaseId: saved.id, file: receipt });
       } catch (cause) {
+        haptics.error();
         setBusy("editing");
         setSavedWithoutReceipt(true);
-        setSaveError(
-          `Purchase saved, but the receipt didn't upload${cause instanceof Error ? ` (${cause.message})` : ""}. You can attach it again from the purchase.`
-        );
+        setSaveError(errorMessage(cause, "The purchase is saved, but its receipt couldn't be added."));
         return;
       }
     }
@@ -275,9 +275,6 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
-  },
-  error: {
-    paddingHorizontal: 4,
   },
   formContent: {
     gap: 28,

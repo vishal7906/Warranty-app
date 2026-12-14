@@ -5,6 +5,7 @@ import Animated, { LinearTransition } from 'react-native-reanimated';
 
 import { AuthScreen } from '@/components/auth/auth-screen';
 import { Button, Field, Note, duration, ease, haptics } from '@/design';
+import { errorMessage, logError } from '@/lib/errors';
 import { useAuth } from '@/providers/auth-provider';
 
 const glide = LinearTransition.duration(duration.swap).easing(ease.out);
@@ -40,7 +41,8 @@ export default function ForgotPasswordScreen() {
       setNotice(`If ${address} has an account, a reset link is on its way. Open it on this device.`);
     } catch (cause) {
       haptics.error();
-      setError(cause instanceof Error ? cause.message : 'Could not send the reset link.');
+      logError('password reset', cause);
+      setError(errorMessage(cause, "Couldn't send the reset link."));
     } finally {
       setBusy(false);
     }

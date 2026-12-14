@@ -36,6 +36,7 @@ import { formatDate } from "@/features/purchases/format";
 import { usePurchase } from "@/features/purchases/queries";
 import { getWarrantyInfo, toISODate } from "@/features/purchases/warranty";
 import type { ClaimRow, PurchaseRow } from "@/lib/database.types";
+import { describeError, errorMessage } from "@/lib/errors";
 
 /** Adds a claim to a purchase, or edits one when `claimId` is given. */
 export default function ClaimFormScreen() {
@@ -55,12 +56,13 @@ export default function ClaimFormScreen() {
   }
 
   if (claimId && !claim) {
+    const missing = !error || describeError(error).kind === "notFound";
     return (
       <ModalScreen title="Claim" onClose={() => router.back()}>
         <EmptyState
-          icon="search"
-          title="Claim not found"
-          message={error instanceof Error ? error.message : "It may have been deleted."}
+          icon={missing ? "search" : "alert"}
+          title={missing ? "Claim not found" : "Couldn't load the claim"}
+          message={error ? errorMessage(error) : "It may have been deleted."}
           action={{ label: "Go back", kind: "secondary", onPress: () => router.back() }}
         />
       </ModalScreen>
@@ -122,7 +124,7 @@ function ClaimForm({ purchaseId, purchase, claim }: { purchaseId: string; purcha
       await save.mutateAsync(result.data);
     } catch (cause) {
       haptics.error();
-      setSaveError(cause instanceof Error ? `Couldn't save: ${cause.message}` : "Couldn't save. Please try again.");
+      setSaveError(errorMessage(cause, "Couldn't save the claim."));
       return;
     }
     haptics.success();
@@ -140,7 +142,7 @@ function ClaimForm({ purchaseId, purchase, claim }: { purchaseId: string; purcha
       },
       onError: (cause) => {
         haptics.error();
-        setDeleteError(cause instanceof Error ? cause.message : "Couldn't delete it. Please try again.");
+        setDeleteError(errorMessage(cause, "Couldn't delete the claim."));
       },
     });
   }

@@ -20,6 +20,7 @@ import {
 } from '@/design';
 import { useProfile, useUpdateProfile } from '@/features/profile/queries';
 import type { ProfileRow } from '@/lib/database.types';
+import { errorMessage } from '@/lib/errors';
 import { useAuth } from '@/providers/auth-provider';
 
 const AVATAR = 88;
@@ -53,7 +54,7 @@ export default function ProfileScreen() {
           tone="danger"
           icon="alert"
           title="Couldn't load your profile"
-          message={error instanceof Error ? error.message : 'Check your connection and try again.'}
+          message={error ? errorMessage(error) : 'Check your connection and try again.'}
           action={{ label: 'Try again', icon: 'refresh', kind: 'secondary', onPress: () => refetch() }}
         />
       </Page>
@@ -96,7 +97,7 @@ function ProfileForm({ profile, onDone }: { profile: ProfileRow; onDone: () => v
       await update.mutateAsync({ name: nextName, default_currency: nextCurrency });
     } catch (cause) {
       haptics.error();
-      setSaveError(cause instanceof Error ? cause.message : "Couldn't save your changes. Please try again.");
+      setSaveError(errorMessage(cause, "Couldn't save your changes."));
       return;
     }
     haptics.success();

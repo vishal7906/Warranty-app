@@ -1,10 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
 import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persister";
-import { focusManager, onlineManager, QueryClient, type Query } from "@tanstack/react-query";
+import { focusManager, MutationCache, onlineManager, QueryCache, QueryClient, type Query } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { useEffect, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
+
+import { logError } from "@/lib/errors";
 
 /** How long cached data survives with the app closed, so it opens with something to show offline. */
 const CACHE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
@@ -32,6 +34,9 @@ export function QueryProvider({ children }: { children: ReactNode }) {
   const [client] = useState(
     () =>
       new QueryClient({
+        // Raw errors go to the log; screens show `errorMessage(error)` instead.
+        queryCache: new QueryCache({ onError: (error, query) => logError(`query ${query.queryKey.join("/")}`, error) }),
+        mutationCache: new MutationCache({ onError: (error) => logError("mutation", error) }),
         defaultOptions: {
           queries: {
             staleTime: 30_000,
@@ -41,8 +46,9 @@ export function QueryProvider({ children }: { children: ReactNode }) {
             retry: 1,
           },
           mutations: {
-            // Fail straight away offline rather than pausing, so a Save
-            // button shows an error instead of spinning until reconnect.
+            // Run offline too: purchase saves go to the outbox and sync
+            // later (see features/purchases/sync), and the rest fail at once
+            // with a plain "you're offline" rather than spinning until reconnect.
             networkMode: "always",
           },
         },
